@@ -107,3 +107,9 @@ cmake --preset pc-release && cmake --build --preset pc-release
 
 - 獨立 QA 重飛一次，驗收條件都通過（`agl` 最大差 0.76 mm）。找到一個 M3 02 就有的問題：`fly.sh --speed` 距離太短時，切到 Offboard 之後才報錯結束，PX4 收不到設定點就自己返航；重跑手動測試第 5 步會碰到。改成切換之前先檢查，無人機留在原地懸停。
 - 審查（規範、Spec、Adversarial）只有一個 P3：手動測試第 5 步沒有先回到起點 4.5 m，從別的高度開始會斜著下降，卻一樣回 `moving`。已補上這一步。
+
+### 2026-12-26：合併，還沒關
+
+Merged in https://github.com/i0cRAY/dev_board/pull/28.
+
+剩「手動測試」：使用者自己跑過，或說不用，才關這張。
