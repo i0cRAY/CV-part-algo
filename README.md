@@ -84,7 +84,7 @@ build/bridge/bridge config/dev_board.json
 docker build -t rescue-px4 sim
 ```
 
-開 PX4、Gazebo、橋接程式，並讓 PX4 多送一份 MAVLink 到 `network.mavlink_port`。第一個參數是場景，預設九宮格＋物資箱 `rescue_lesson4`；第二個是開發板的 IP，預設 `127.0.0.1`；第三個是機型，預設 `x500_rescue_grip`（設定檔的 `t_cam` 是它的）。Ctrl-C 全部結束：
+開 PX4、Gazebo、橋接程式，並讓 PX4 多送一份 MAVLink 到 `network.mavlink_port`。第一個參數是場景，預設九宮格＋物資箱 `rescue_lesson4`，`flat` 是只有平地和物資箱（自己的場景放在 `sim/worlds/`，不用重建 image）；第二個是開發板的 IP，預設 `127.0.0.1`；第三個是機型，預設 `x500_rescue_grip`（設定檔的 `t_cam` 是它的）。Ctrl-C 全部結束：
 
 ```bash
 sim/start.sh
@@ -136,7 +136,7 @@ qemu-aarch64-static -L ~/toolchains/aarch64-ca73-linux-gnueabihf-10.4.0/aarch64-
 | `src/dev_board/` | 開發板主程式：socket 和 poll 迴圈 |
 | `src/replay/` | 回放程式：PC 上代替橋接程式，當 TCP server 送合成深度 |
 | `src/bridge/` | 橋接程式：PC 上把 Gazebo 的深度降採樣後用 TCP 送給開發板 |
-| `sim/` | PX4 SITL＋Gazebo 的 Docker image、啟動和飛行腳本，只在 PC 上測試用 |
+| `sim/` | PX4 SITL＋Gazebo 的 Docker image、啟動和飛行腳本、自己的場景（`worlds/`），只在 PC 上測試用 |
 | `src/fake_server/` | 假 server：PC 上收開發板的訊息，印出並寫檔 |
 | `src/program/` | 各支程式共用的小工具（停止訊號、UDP socket、深度的 TCP server、session_id） |
 | `tests/` | 單元測試 |

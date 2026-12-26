@@ -26,7 +26,7 @@ STABLE_S = 2.0
 LINK_LOST_S = 3.0
 SETPOINT_S = 0.05        # offboard 要一直收到設定點，不能慢於 2 Hz
 IGNORE_ALL_BUT_POSITION_VELOCITY_YAW = 0b100111000000
-ACCELERATION_MPS2 = 0.5  # --speed 起步和煞車的加速度。實測傾角最大 4.9°，再大會超過 tilted 的 5°
+ACCELERATION_MPS2 = 0.5  # --speed 起步和煞車的加速度。實測傾角最大 4.6～5.1°，在 tilted 的 5° 邊緣，不能再大
 PX4_OFFBOARD = 6
 PX4_AUTO, PX4_AUTO_LOITER = 4, 3
 
@@ -93,14 +93,18 @@ def go_to(north, east, down, timeout_s=120):
     sys.exit(f"{timeout_s} 秒內沒有到，差 {math.dist((p.x, p.y, p.z), target):.2f} m，已切回 Hold")
 
 
+def ramp_distance_m(speed_mps):
+    """從 0 加速到 speed_mps（或從 speed_mps 停下）要飛的距離"""
+    return speed_mps ** 2 / (2 * ACCELERATION_MPS2)
+
+
 def fly_line(north, east, down, speed_mps):
-    """設定點從現在的位置沿直線等速移到目標：頭尾各用 ACCELERATION_MPS2 加速、減速，中間維持 speed_mps"""
+    """設定點從現在的位置沿直線等速移到目標：頭尾各用 ACCELERATION_MPS2 加速、減速，中間維持 speed_mps。
+    距離要大於兩段 ramp_distance_m，由 main 在切 offboard 之前檢查"""
     global target, velocity
     start = target
     distance = math.dist(start, (north, east, down))
-    ramp_m = speed_mps ** 2 / (2 * ACCELERATION_MPS2)
-    if distance <= 2 * ramp_m:
-        sys.exit(f"距離 {distance:.1f} m 太短，加速到 {speed_mps} m/s 再停下要 {2 * ramp_m:.1f} m")
+    ramp_m = ramp_distance_m(speed_mps)
     direction = [(b - a) / distance for a, b in zip(start, (north, east, down))]
     ramp_s = speed_mps / ACCELERATION_MPS2
     cruise_s = (distance - 2 * ramp_m) / speed_mps
@@ -136,6 +140,8 @@ def main():
     parser.add_argument("--yaw", type=float, default=90.0)
     parser.add_argument("--speed", type=float)
     args = parser.parse_args()
+    if args.speed is not None and args.speed <= 0:
+        parser.error("--speed 要大於 0")
     north, east = args.north, args.east
     down = -(args.camera_m - CAMERA_UP_M)
     global target, yaw_rad
@@ -153,6 +159,12 @@ def main():
     armed = state["HEARTBEAT"].base_mode & M.MAV_MODE_FLAG_SAFETY_ARMED
     if args.speed is not None and not armed:
         sys.exit("--speed 要先在空中，先不加 --speed 飛到起點")
+    # 要在切 offboard 之前檢查：切過去再結束，PX4 收不到設定點會觸發 failsafe，自己返航降落
+    if args.speed is not None:
+        distance_m = math.dist((here.x, here.y, here.z), (north, east, down))
+        needed_m = 2 * ramp_distance_m(args.speed)
+        if distance_m <= needed_m:
+            sys.exit(f"距離 {distance_m:.1f} m 太短，加速到 {args.speed} m/s 再停下要 {needed_m:.1f} m，沒有動，繼續懸停")
 
     target = (here.x, here.y, here.z)
     for _ in range(20):  # 切 offboard 之前要先有設定點
