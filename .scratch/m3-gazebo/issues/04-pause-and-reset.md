@@ -62,7 +62,7 @@ sim/start.sh
    docker exec rescue-px4 gz service -s /world/rescue_lesson4/control --reqtype gz.msgs.WorldControl --reptype gz.msgs.Boolean --timeout 2000 --req 'pause: true'
    ```
 
-   假 server 的 heartbeat 約 1.5 秒內變成 `no_depth`。這時打 `suggest`，要看到 `ok=false reason=no_depth`。
+   假 server 的 heartbeat 約 1.5 秒內變成 `no_depth`。看到之後再打 `suggest`，要看到 `ok=false reason=no_depth`。
 
 3. 等 10 秒再繼續，heartbeat 要自動回到 `ok`；打 `suggest`、`check` 都有結果：
 
@@ -73,7 +73,7 @@ sim/start.sh
 4. 橋接程式只剩一條連線（只列出一行）：
 
    ```bash
-   ss -tn state established '( sport = :15000 )'
+   ss -Htn state established '( sport = :15000 )'
    ```
 
 ### 重置
@@ -123,6 +123,12 @@ sim/start.sh
 - 程式都不用改，兩種情況開發板都自己恢復。數字在 `docs/manual-tests.md` 紀錄表。
 - **暫停時的 PX4**：跟著 Gazebo 停住，暫停期間不送 MAVLink（錄檔裡 `ATTITUDE` 斷 9.4 秒），`time_boot_ms` 也不走。繼續後馬上接著送，時間沒有跳。無人機沒有掉下來，暫停前後相機高度都在 4.49～4.62 m。
 - **重置用重開整套模擬**（Ctrl-C 後再執行 `sim/start.sh`），開發板程式不關。
-- **Gazebo 自己的重置（`reset: {all: true}`）不能用**：深度從 0 秒重新開始，但 PX4 停住，heartbeat 一直是 `no_px4`。PX4 的 lockstep 排程器用絕對時間等待，時間倒退後，每個工作都要等 sim time 追過重置前的時間才會醒（`lockstep_scheduler.cpp`）。等了約 107 秒 PX4 醒來，但感測器都沒有資料，進入 flight termination，還是不能飛。這是 PX4 的行為，不是開發板或橋接程式的問題。
+- **Gazebo 自己的重置（`reset: {all: true}`）不能用**：深度從 0 秒重新開始，但 PX4 停住，heartbeat 一直是 `no_px4`。PX4 的 lockstep 排程器用絕對時間等待，時間倒退後，每個工作都要等 sim time 追過重置前的時間才會醒（`lockstep_scheduler.cpp`）。重置前飛到 106 秒，所以等了約 107 秒 PX4 才醒來，但感測器都沒有資料，進入 flight termination，還是不能飛。這是 PX4 的行為，不是開發板或橋接程式的問題。
 - 這時開發板照 §5 回 `no_px4`，沒有拿舊資料回答。
 - 重開模擬時深度和 MAVLink 的時間都倒退（65.6 → 7.4 秒），兩邊各自都會觸發 §5 的清空，沒有分開測是哪一邊先清。
+
+### 2026-12-26：QA 和審查
+
+- 獨立 QA 照「手動測試」從頭跑一次，驗收條件都通過，沒有 fail：暫停 35 秒和 11 秒各一次都自動恢復；重開整套模擬後推薦點差 0.04 m；兩份錄檔的離線回放都跟 log 相同。另外測過判 `hole` 後暫停再繼續，排除清單不會被誤清。
+- 剛暫停的 500 ms 內按「推薦」仍可能 `ok=true`，用的是暫停前最後一幀，還沒過期（§5），照 spec。手動測試要等 heartbeat 變 `no_depth` 再按。
+- 審查（規範、Spec、Adversarial）沒有 P0、P1。P2 一個：spec §14 還寫「重置 Gazebo」，照做會回 `no_px4`，看起來通過卻沒驗到排除清單，已改成重開整套模擬、`ok=true`。P3：恢復時間改成從下指令算；第一次暫停不到 10 秒，由 QA 的 11 秒補上；`ss` 加 `-H` 才只印一行。
