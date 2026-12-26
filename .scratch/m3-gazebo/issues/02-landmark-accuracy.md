@@ -1,6 +1,7 @@
 # 02: 用真的飛行資料驗地標座標誤差，相機位置改成實際值
 
 Status: ready-for-agent
+Closed: 2026-12-26
 Category: enhancement
 Blocked by: 01
 
@@ -79,3 +80,7 @@ manual-tests 3.12 原本寫往右 0.15 m，要自己改相機模型。投放機�
 - 回放程式的場景從離地 3 m 改成 4.5 m（`flat-3m` 改名 `flat-4.5m`），取代 M2 05 的 O1：相機往前偏後 3 m 看不到整個 Z＋外圈，會回 `too_low`。
 - 落地偏移 0.75 m 的設定變成不可行：下限約 5.0 m，等於 `drop_max_height`（§11）。
 - `sim/start.sh` 的預設改成 `rescue_lesson4`、`x500_rescue_grip`。
+
+### 2026-12-26：關閉
+
+Merged in https://github.com/i0cRAY/dev_board/pull/27.
