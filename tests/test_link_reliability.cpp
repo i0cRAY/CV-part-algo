@@ -16,9 +16,8 @@ using namespace test_support;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 
-Config config() { return load_config(kConfigPath); }
+Config config() { return test_support::centred_camera_config(); }
 
 // 開發板送出的 ack，種類是 type 的次數
 int board_acks(const Net& net, link::AckType type) {

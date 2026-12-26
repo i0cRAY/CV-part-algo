@@ -61,7 +61,7 @@ std::size_t cycle_length(const Config& config, const std::string& name) {
 TEST_CASE("scenes: every name in manual-tests 2.3-2.21 exists, unknown names do not") {
     const Config config = load_config(kConfigPath);
     CHECK(synthetic::scene_names() ==
-          std::vector<std::string>{"flat-3m", "flat-7.5m", "zone-2x2-invalid", "zone-row-invalid",
+          std::vector<std::string>{"flat-4.5m", "flat-7.5m", "zone-2x2-invalid", "zone-row-invalid",
                                    "zone-4-cells-invalid", "zone-all-invalid", "check-8ok-2hole", "check-7ok-3hole",
                                    "check-4ok-3hole-3slope"});
     for (const std::string& name : synthetic::scene_names()) {
@@ -72,24 +72,25 @@ TEST_CASE("scenes: every name in manual-tests 2.3-2.21 exists, unknown names do 
     CHECK_FALSE(synthetic::find_scene("", config.camera).has_value());
 }
 
-// 平地：2.2、2.5 用 3 m，2.3、2.4 用 7.5 m。drop_max_height 是 5 m（§7），3 m 合格、7.5 m too_high
-TEST_CASE("scenes: flat ground at 3 m and 7.5 m") {
+// 平地：2.2、2.5 用投放高度 4.5 m（§11），2.3、2.4 用 7.5 m。drop_max_height 是 5 m（§7），4.5 m 合格、7.5 m too_high。
+// 高度從相機量起，相機在機身中心下方 0.15 m，所以機身的 down 是 −4.65、−7.65
+TEST_CASE("scenes: flat ground at 4.5 m and 7.5 m") {
     const Config config = load_config(kConfigPath);
-    SUBCASE("3 m") {
-        CHECK(scene_of(config, "flat-3m").pose.down_m == -3.0);
-        const std::optional<DropCheck> result = check_from(config, "flat-3m", 0);
+    SUBCASE("4.5 m") {
+        CHECK(scene_of(config, "flat-4.5m").pose.down_m == doctest::Approx(-4.65));
+        const std::optional<DropCheck> result = check_from(config, "flat-4.5m", 0);
         REQUIRE(result.has_value());
         CHECK(result->ok);
     }
     SUBCASE("7.5 m") {
-        CHECK(scene_of(config, "flat-7.5m").pose.down_m == -7.5);
+        CHECK(scene_of(config, "flat-7.5m").pose.down_m == doctest::Approx(-7.65));
         const std::optional<DropCheck> result = check_from(config, "flat-7.5m", 0);
         REQUIRE(result.has_value());
         CHECK(name(result->reason) == "too_high");
     }
 }
 
-// manual-tests 2.15～2.18：3 m 平地，Z 內的像素改成 0。每一幀都一樣，所以只有一種幀
+// manual-tests 2.15～2.18：4.5 m 平地，Z 內的像素改成 0。每一幀都一樣，所以只有一種幀
 TEST_CASE("scenes: pixels set to 0 inside Z") {
     const Config config = load_config(kConfigPath);
     std::string scene_name;
@@ -112,7 +113,7 @@ TEST_CASE("scenes: pixels set to 0 inside Z") {
         expected = "invalid_depth";
     }
     CAPTURE(scene_name);
-    CHECK(scene_of(config, scene_name).pose.down_m == -3.0);
+    CHECK(scene_of(config, scene_name).pose.down_m == doctest::Approx(-4.65));
     const std::optional<DropCheck> result = check_from(config, scene_name, 0);
     REQUIRE(result.has_value());
     CHECK_FALSE(result->ok);
@@ -179,8 +180,9 @@ struct GroundRect {
     double y1;
 };
 
-// 逐像素檢查：水平、t_cam = 0、離平地 3 m 時像素 (u, v) 的中心對到地面 x = −h·(v + 0.5 − cy)/fy、
-// y = h·(u + 0.5 − cx)/fx。中心落在 rects 裡的像素是 0，其他的是平地的 3000 mm
+// 逐像素檢查：水平、相機離平地 4.5 m、在機身中心前方 0.15 m 時，像素 (u, v) 的中心對到地面
+// x = 0.15 − h·(v + 0.5 − cy)/fy、y = h·(u + 0.5 − cx)/fx（原點在機身中心正下方，§5）。
+// 中心落在 rects 裡的像素是 0，其他的是平地的 4500 mm
 void check_zeroed_pixels(const Config& config, const std::string& name, const std::vector<GroundRect>& rects) {
     CAPTURE(name);
     const synthetic::NamedScene scene = scene_of(config, name);
@@ -190,12 +192,12 @@ void check_zeroed_pixels(const Config& config, const std::string& name, const st
     int wrong = 0;
     for (int v = 0; v < k.height; ++v) {
         for (int u = 0; u < k.width; ++u) {
-            const double x = -3.0 * (v + 0.5 - k.cy) / k.fy;
-            const double y = 3.0 * (u + 0.5 - k.cx) / k.fx;
+            const double x = 0.15 - 4.5 * (v + 0.5 - k.cy) / k.fy;
+            const double y = 4.5 * (u + 0.5 - k.cx) / k.fx;
             const bool zeroed = std::any_of(rects.begin(), rects.end(), [&](const GroundRect& r) {
                 return r.x0 <= x && x < r.x1 && r.y0 <= y && y < r.y1;
             });
-            const std::uint16_t expected = zeroed ? 0 : 3000;
+            const std::uint16_t expected = zeroed ? 0 : 4500;
             wrong += depth[static_cast<std::size_t>(v * k.width + u)] == expected ? 0 : 1;
         }
     }

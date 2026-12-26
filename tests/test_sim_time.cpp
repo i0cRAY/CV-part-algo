@@ -20,7 +20,6 @@ using synthetic::Scene;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 
 // 0.5 × 0.5 m、0.5 m 深的坑，在 3 m 高確認時判 hole
 Scene hole_ahead() {
@@ -136,7 +135,7 @@ constexpr std::uint32_t kFiveMinutesMs = 5 * 60 * 1000;
 
 // 判 hole 加入排除清單後 sim time 倒退：清單清空，推薦不會回 excluded，也不會避開原來的點
 TEST_CASE("sim time: going back clears the places a check found to be a hole") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     REQUIRE(name(flight.check(hole_ahead(), hover(3.0), 5000).reason) == "hole");
     flight.look({}, hover(7.5), 1000);
@@ -150,7 +149,7 @@ TEST_CASE("sim time: going back clears the places a check found to be a hole") {
 
 // 上一次推薦的點也清掉：倒退後的「換一個」沒有可排除的點，照常搜尋
 TEST_CASE("sim time: going back forgets the last suggested point") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(7.5), 5000);
     const DropSuggestion first = flight.suggest();
@@ -163,7 +162,7 @@ TEST_CASE("sim time: going back forgets the last suggested point") {
 
 // 比上一筆小不到 1 秒是亂序，不清空；剛好 1 秒就清空。深度幀和 PX4 各自跟自己的上一筆比
 TEST_CASE("sim time: going back by 1 s or more clears, less is just out of order") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     // 最後一幀 5900 ms，最後一筆 PX4 6000 ms
     REQUIRE(name(flight.check(hole_ahead(), hover(3.0), 5000).reason) == "hole");
@@ -187,7 +186,7 @@ TEST_CASE("sim time: going back by 1 s or more clears, less is just out of order
 
 // 最後已知的 sim time 一起重設：倒退前跑到 400 秒，倒退後新加入的排除點不會被舊的 sim time 判成到期
 TEST_CASE("sim time: after going back, new exclusions expire by the new sim time") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(7.5), 400000);
     SUBCASE("a check that finds a hole") {
@@ -215,7 +214,7 @@ TEST_CASE("sim time: after going back, new exclusions expire by the new sim time
 
 // 還沒用掉的最新一幀丟掉：倒退後推薦等新時間軸的幀
 TEST_CASE("sim time: going back drops the newest frame not used yet") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(7.5), 5000);
     flight.px4_at(hover(7.5), 900);
@@ -230,7 +229,7 @@ TEST_CASE("sim time: going back drops the newest frame not used yet") {
 // 等待內插的幀和它後面的那一幀都丟掉：它們等不到新時間軸的 PX4，留著的話會內插不到，
 // 讓收幀中的確認回 no_px4
 TEST_CASE("sim time: going back drops the frames waiting for PX4") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(3.0), 5000);
     REQUIRE_FALSE(flight.request_check().drop_check.has_value());
@@ -247,7 +246,7 @@ TEST_CASE("sim time: going back drops the frames waiting for PX4") {
 
 // 深度先倒退，PX4 接著送新時間軸：PX4 不會再清一次，等待中的新幀照常算
 TEST_CASE("sim time: the other source following the new time does not clear again") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(7.5), 5000);
     flight.frame({}, hover(7.5), 1000);
@@ -261,7 +260,7 @@ TEST_CASE("sim time: the other source following the new time does not clear agai
 
 // 確認已收的幀丟掉，期限不變：倒退前收到 5 幀坑，倒退後重新收 10 幀
 TEST_CASE("sim time: going back drops the frames a check has collected, keeping its deadline") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(3.0), 4900);
     REQUIRE_FALSE(flight.request_check().drop_check.has_value());
@@ -297,7 +296,7 @@ TEST_CASE("sim time: frame times at and above 2^63 ms move forward, not back (M1
     // 最多 interpolation_max_ms），等不到、前面也沒有任何一筆可用，就是 no_px4，沒有 agl。
     // 如果把 2^63 + 33 誤判成倒退，PX4 的上一筆也會跟著改成 2^63 + 33（roll_back），接著是 PX4 回到 5100 時觸發倒退，
     // 之後的 PX4 5200、5300 留在緩衝、深度 5200 也不再算倒退，夾得住就會有 agl
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     const std::uint64_t two_63 = std::uint64_t{1} << 63;
     const Results before = flight.look({}, hover(3.0), 5000);

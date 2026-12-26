@@ -25,7 +25,6 @@ using namespace test_support;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 constexpr std::uint32_t kSessionId = 0x12345678;
 // agl 的容許誤差。合成平地的真值是已知的，誤差只來自深度降採樣成整數公釐、和 height 的 agl 是 f32
 // （3 m 時約 1e-7 m），都比 5 mm 小得多（B-6）
@@ -35,7 +34,7 @@ Now at(std::int64_t ms) { return Now{} + std::chrono::milliseconds(ms); }
 
 // pose 看到的合成深度包成 TCP 幀
 Bytes frame_bytes(std::uint32_t frame_id, std::uint64_t timestamp_ms, const synthetic::Pose& pose,
-                  const Config& config = load_config(kConfigPath), const synthetic::Scene& scene = {}) {
+                  const Config& config = test_support::centred_camera_config(), const synthetic::Scene& scene = {}) {
     return depth_frame_bytes(config, frame_id, timestamp_ms, pose, scene);
 }
 
@@ -79,7 +78,7 @@ private:
 
 // 開發板端 link 和它送出的訊息
 struct Board {
-    explicit Board(const Config& board_config = load_config(kConfigPath))
+    explicit Board(const Config& board_config = test_support::centred_camera_config())
         : config(board_config), link(board_config, kSessionId) {}
 
     Config config;
@@ -233,7 +232,7 @@ TEST_CASE("只收到不認得的 MAVLink 訊息時不算收到 PX4：state 是 n
 // 相機跟著機身傾斜升降：姿態沒轉進核心、或 roll 和 pitch 對調，agl 都會差 4 cm 以上
 TEST_CASE("ATTITUDE 的 roll、pitch 照原樣交給核心：傾斜時 agl 是相機的垂直高度（§6.1）") {
     const double degree = std::acos(-1.0) / 180.0;
-    Config config = load_config(kConfigPath);
+    Config config = test_support::centred_camera_config();
     synthetic::Scene scene;
     synthetic::Pose pose = hover(3.0);
     double camera_height_m = 0.0;
@@ -354,7 +353,7 @@ TEST_CASE("PX4 先夾住了，深度幀一到就算：height 跟著這次收到�
 }
 
 TEST_CASE("沒有值的 height 的位元組照暫定編碼表：22 bytes、agl 填 NaN（M2 spec「暫定編碼」）") {
-    link::BoardLink board(load_config(kConfigPath), kSessionId);
+    link::BoardLink board(test_support::centred_camera_config(), kSessionId);
 
     // 沒有資料：時間前進送一則沒有值的 height，再一則 heartbeat
     const std::vector<link::Datagram> sent = board.on_tick(at(0));

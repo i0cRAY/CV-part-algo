@@ -16,7 +16,7 @@
     "rgb": { "width": 640, "height": 480, "fx": 554.2563, "fy": 554.2563, "cx": 320.0, "cy": 240.0 },
     "near_m": 0.2,
     "far_m": 20.0,
-    "t_cam": [0.0, 0.0, 0.0]     // 機身 FRD，暫定，G2b。Gazebo 是 FLU，y、z 要變號
+    "t_cam": [0.15, 0.0, 0.15]   // 機身 FRD，G2b：Gazebo 組的 x500_rescue_grip（2026-12-26）。Gazebo 是 FLU，y、z 要變號
   },
   "grid": {
     "cell_size_m": 0.25

@@ -28,7 +28,7 @@ build/pc-debug/fake_server config/dev_board.json fake_server.log
 build/pc-debug/replay config/dev_board.json
 ```
 
-回放程式的選項：`--scene <名字>` 選場景（預設 `flat-3m`，名字寫錯會印清單）、`--fps <N>`、`--mavlink-offset-ms <毫秒>`；執行中按 `d` 停掉／恢復深度、`m` 停掉／恢復 MAVLink：
+回放程式的選項：`--scene <名字>` 選場景（預設 `flat-4.5m`，名字寫錯會印清單）、`--fps <N>`、`--mavlink-offset-ms <毫秒>`；執行中按 `d` 停掉／恢復深度、`m` 停掉／恢復 MAVLink：
 
 ```bash
 build/pc-debug/replay config/dev_board.json --scene flat-7.5m --fps 5 --mavlink-offset-ms 2000
@@ -84,19 +84,19 @@ build/bridge/bridge config/dev_board.json
 docker build -t rescue-px4 sim
 ```
 
-開 PX4、Gazebo、橋接程式，並讓 PX4 多送一份 MAVLink 到 `network.mavlink_port`。第一個參數是場景，預設九宮格 `rescue_lesson3`；第二個是開發板的 IP，預設 `127.0.0.1`。Ctrl-C 全部結束：
+開 PX4、Gazebo、橋接程式，並讓 PX4 多送一份 MAVLink 到 `network.mavlink_port`。第一個參數是場景，預設九宮格＋物資箱 `rescue_lesson4`；第二個是開發板的 IP，預設 `127.0.0.1`；第三個是機型，預設 `x500_rescue_grip`（設定檔的 `t_cam` 是它的）。Ctrl-C 全部結束：
 
 ```bash
 sim/start.sh
 ```
 
-印出 `Ready for takeoff!` 後，另開終端機讓無人機飛到定點懸停（north、east、相機離地，公尺；第四個參數是巡航高度）：
+印出 `Ready for takeoff!` 後，另開終端機讓無人機飛到定點懸停（north、east、相機離地，公尺；第四個參數是巡航高度；`--yaw <度>` 改機頭方向，預設 90 朝東；`--speed <m/s>` 從現在的位置等速直線飛過去）：
 
 ```bash
-sim/fly.sh 0 0 4
+sim/fly.sh 0 0 4.5
 ```
 
-開發板程式和假 server 照平常在主機上跑。[sim/measure.py](sim/measure.py) 量 Gazebo 的真值，[sim/recording_stats.py](sim/recording_stats.py) 從錄檔算實際頻率。
+開發板程式和假 server 照平常在主機上跑。[sim/measure.py](sim/measure.py) 量 Gazebo 的真值，[sim/recording_stats.py](sim/recording_stats.py) 從錄檔算實際頻率，[sim/landmark_error.py](sim/landmark_error.py) 用錄檔、假 server 的 log 和真值算座標誤差。
 
 ## 交叉編譯（H1V1）
 

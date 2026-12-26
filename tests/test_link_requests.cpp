@@ -26,7 +26,6 @@ using namespace test_support;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 constexpr std::uint32_t kBoardSession = 0x12345678;
 constexpr std::uint32_t kServerSession = 0x9abcdef0;
 
@@ -38,7 +37,7 @@ Now at(std::int64_t ms) { return Now{} + std::chrono::milliseconds(ms); }
 
 // 開發板端 link 和 server 端 link 接在一起：一邊送出的馬上交給另一邊（記憶體通道，M2 spec Testing Decisions）
 struct Pair {
-    explicit Pair(const Config& board_config = load_config(kConfigPath))
+    explicit Pair(const Config& board_config = test_support::centred_camera_config())
         : config(board_config), board(board_config, kBoardSession), server(kServerSession) {}
 
     Config config;
@@ -301,7 +300,7 @@ TEST_CASE("換一個：送 exclude_last，第二個點離第一個點 ≥ 排除
     const DropPoint& first = *results[0].point;
     const DropPoint& second = *results[1].point;
     const double moved_m = std::hypot(second.north_m - first.north_m, second.east_m - first.east_m);
-    CHECK(moved_m >= load_config(kConfigPath).suggest.exclude_radius_m);
+    CHECK(moved_m >= test_support::centred_camera_config().suggest.exclude_radius_m);
     CHECK(std::abs(second.north_m - (3.0 - second.right_m)) < kToleranceM);
     CHECK(std::abs(second.east_m - (-2.0 + second.forward_m)) < kToleranceM);
 }
@@ -441,7 +440,7 @@ std::vector<link::Datagram> board_receives(link::BoardLink& board, const link::D
 }  // namespace
 
 TEST_CASE("開發板收到解不出來的請求：不回 ack，也不交給核心（§9.1、C-1）") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     link::BoardLink board(config, kBoardSession);
     link::ServerLink server(kServerSession);
     const link::Datagram suggest = server.suggest(Now{}).datagram;

@@ -21,7 +21,6 @@ using synthetic::Pose;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 
 Now at(std::int64_t ms) { return Now{} + std::chrono::milliseconds(ms); }
 
@@ -114,7 +113,7 @@ void all_report(Link& link, std::int64_t now_ms, const std::string& expected) {
 }  // namespace
 
 TEST_CASE("stale: depth stopped for more than 500 ms is no_depth") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.run(1100, 2000, false);  // PX4 照常，深度停在 1000 ms
@@ -122,7 +121,7 @@ TEST_CASE("stale: depth stopped for more than 500 ms is no_depth") {
 }
 
 TEST_CASE("stale: PX4 stopped for more than 500 ms is no_px4") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     SUBCASE("both") { link.run(1100, 2000, true, false); }
@@ -142,7 +141,7 @@ TEST_CASE("stale: PX4 stopped for more than 500 ms is no_px4") {
 }
 
 TEST_CASE("stale: no depth frame yet is no_depth") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     SUBCASE("nothing at all") {}
     SUBCASE("only PX4") { link.run(0, 300, false); }
@@ -150,14 +149,14 @@ TEST_CASE("stale: no depth frame yet is no_depth") {
 }
 
 TEST_CASE("stale: no PX4 yet is no_px4") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 300, true, false);
     all_report(link, 300, "no_px4");
 }
 
 TEST_CASE("stale: data exactly 500 ms old is still used") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     CHECK_FALSE(link.tick(1500).height.has_value());
@@ -168,7 +167,7 @@ TEST_CASE("stale: data exactly 500 ms old is still used") {
 
 // 請求後收到坑的幀，之後停掉一路資料：最後一筆超過 500 ms 的第一個事件就回，不等 1.5 秒
 TEST_CASE("stale: a check collecting frames answers once data goes stale, counting the frames it has") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     REQUIRE_FALSE(link.check(1000).drop_check.has_value());
@@ -201,7 +200,7 @@ TEST_CASE("stale: a check collecting frames answers once data goes stale, counti
 
 // §5 第 2 步：後一筆還沒到時先等，100 ms 內到了就用它內插
 TEST_CASE("interpolation: a frame waits for the later PX4 samples and is used when they arrive") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     CHECK_FALSE(link.frame(1050, 1050).height.has_value());
@@ -215,7 +214,7 @@ TEST_CASE("interpolation: a frame waits for the later PX4 samples and is used wh
 
 // 等了 100 ms（本機時鐘）後一筆還沒到：最後一筆跟幀時間差 ≤ 100 ms 就直接用
 TEST_CASE("interpolation: after waiting 100 ms the last PX4 sample within 100 ms is used as it is") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     CHECK_FALSE(link.frame(1100, 1050).height.has_value());
@@ -229,7 +228,7 @@ TEST_CASE("interpolation: after waiting 100 ms the last PX4 sample within 100 ms
 
 // 等了 100 ms，最後一筆跟幀時間差超過 100 ms：內插不到，高度和確認都是 no_px4（§5 的表）
 TEST_CASE("interpolation: after waiting 100 ms a frame more than 100 ms past the last PX4 sample is no_px4") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     CHECK_FALSE(link.frame(1101, 1050).height.has_value());
@@ -245,7 +244,7 @@ TEST_CASE("interpolation: after waiting 100 ms a frame more than 100 ms past the
 
 // 前後兩筆的間距 > 100 ms（PX4 斷過線）：內插不到。剛好 100 ms 照常內插
 TEST_CASE("interpolation: PX4 samples more than 100 ms apart around the frame are no_px4") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     SUBCASE("101 ms apart") {
@@ -267,7 +266,7 @@ TEST_CASE("interpolation: PX4 samples more than 100 ms apart around the frame ar
 // PX4 跟深度的時間差 2 秒：快 2 秒時每一幀都比緩衝早、被丟掉，連續 500 ms 沒有能用的幀；
 // 慢 2 秒時每一幀都等不到後一筆
 TEST_CASE("stale: PX4 time 2 s off from depth is no_px4") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     SUBCASE("PX4 ahead") {
         link.set_px4_offset(2000);
@@ -291,7 +290,7 @@ TEST_CASE("stale: PX4 time 2 s off from depth is no_px4") {
 
 // §8.1：最新一幀還在等內插時推薦等它的結果，它內插不到才回 no_px4
 TEST_CASE("suggest waits: when PX4 is 2 s behind, the answer comes once the newest frame fails") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.set_px4_offset(-2000);
     link.run(2000, 2600);
@@ -303,7 +302,7 @@ TEST_CASE("suggest waits: when PX4 is 2 s behind, the answer comes once the newe
 
 // 每一幀都被丟掉時，從第一幀算起超過 500 ms 才是 no_px4
 TEST_CASE("stale: frames dropped for 500 ms are no_px4 only after that") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.set_px4_offset(2000);
     link.run(2000, 2500);
@@ -316,7 +315,7 @@ TEST_CASE("stale: frames dropped for 500 ms are no_px4 only after that") {
 // 過期的資料不拿來算任何結果：PX4 一次送到 sim time 2000 ms 後就停了，之後的幀雖然夾得住，
 // 最後一筆超過 500 ms 時仍是 no_px4
 TEST_CASE("stale: PX4 samples that cover the frame are not used once PX4 has gone stale") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     for (std::int64_t t = 1100; t <= 2000; t += 100) {
@@ -334,7 +333,7 @@ TEST_CASE("stale: PX4 samples that cover the frame are not used once PX4 has gon
 // 等待中的幀不會被新的幀取代（§5 第 2 步）：姿態每 10 ms 一筆、固定晚 90 ms 到，位置準時，深度 30 ms 一幀。
 // 新的幀一直取代等待中的幀的話，每一幀都等不到 90 ms，永遠沒有高度
 TEST_CASE("interpolation: with attitude 90 ms late there are still results") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     int heights = 0;
     // 開頭還沒有姿態時是 no_px4，從 500 ms 起算
@@ -361,7 +360,7 @@ TEST_CASE("interpolation: with attitude 90 ms late there are still results") {
 
 // §7 用收到請求「之後」的幀：請求前收到、還在等內插的幀，之後才算出來也不算
 TEST_CASE("interpolation: a frame received before the check request does not count even if it is used after") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1050, 1050);
@@ -383,7 +382,7 @@ TEST_CASE("interpolation: a frame received before the check request does not cou
 
 // §8.1：推薦用最新一幀，它還在等內插就等它的結果
 TEST_CASE("suggest waits: the newest frame waiting for PX4 is used once it can be") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1050, 1050);
@@ -397,7 +396,7 @@ TEST_CASE("suggest waits: the newest frame waiting for PX4 is used once it can b
 
 // §8.1：最新一幀內插不到就等下一個能用的幀，不會退回用更舊的幀
 TEST_CASE("suggest waits: when the newest frame cannot be interpolated, the next usable frame is used") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1150, 1050);
@@ -415,7 +414,7 @@ TEST_CASE("suggest waits: when the newest frame cannot be interpolated, the next
 
 // 一直沒有能用的幀：最後一個能用的幀之後超過 500 ms 回 no_px4，frame_timestamp 是最後收到的幀
 TEST_CASE("suggest waits: no usable frame for 500 ms is no_px4") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     for (std::int64_t t = 1050; t <= 1500; t += 50) {
@@ -435,7 +434,7 @@ TEST_CASE("suggest waits: no usable frame for 500 ms is no_px4") {
 
 // §5 的表：收幀途中有一幀內插不到，確認在那個事件回 no_px4，counts 是已收的幀
 TEST_CASE("interpolation: a check answers no_px4 as soon as a frame cannot be interpolated") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     REQUIRE_FALSE(link.check(1000).drop_check.has_value());
@@ -451,7 +450,7 @@ TEST_CASE("interpolation: a check answers no_px4 as soon as a frame cannot be in
 
 // 比緩衝還早的幀丟掉，不算進確認的 10 幀，也不會馬上變成 no_px4
 TEST_CASE("interpolation: a frame older than the PX4 buffer is dropped and the check goes on") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     REQUIRE_FALSE(link.check(1000).drop_check.has_value());
@@ -474,7 +473,7 @@ TEST_CASE("interpolation: a frame older than the PX4 buffer is dropped and the c
 
 // 推薦還在等能用的幀時又按一次：只回新的那一個
 TEST_CASE("suggest waits: a second request while one waits replaces it") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1050, 1050);
@@ -491,7 +490,7 @@ TEST_CASE("suggest waits: a second request while one waits replaces it") {
 
 // 等待中的幀後面只留最新的一幀，等待中的幀處理完就接著處理它
 TEST_CASE("interpolation: the newest frame behind the waiting one is used right after it") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1050, 1050);
@@ -510,7 +509,7 @@ TEST_CASE("interpolation: the newest frame behind the waiting one is used right 
 
 // 一幀內插不到之後，下一幀在 tick 時（等滿 100 ms、直接用最後一筆）能用了：那個 tick 就回高度
 TEST_CASE("interpolation: after a frame that cannot be interpolated, the next usable one has a height again") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1150, 1050);
@@ -528,7 +527,7 @@ TEST_CASE("interpolation: after a frame that cannot be interpolated, the next us
 
 // 過期中斷的確認不加入排除清單；資料恢復後高度、推薦、確認都恢復正常
 TEST_CASE("stale: everything works again once the data comes back") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     REQUIRE_FALSE(link.check(1000).drop_check.has_value());
@@ -573,7 +572,7 @@ TEST_CASE("stale: everything works again once the data comes back") {
 
 // 前一個確認已經該回了（過期或到期），在下一個事件之前收到新的確認：前一個的結果不能被蓋掉
 TEST_CASE("stale: a new check right after the old one is due still answers the old one") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     std::uint32_t first = 0;
     std::string reason;
@@ -607,7 +606,7 @@ TEST_CASE("stale: a new check right after the old one is due still answers the o
 
 // 深度停了超過 500 ms 又恢復，PX4 一直正常：恢復後第一幀在等 PX4 的後一筆時是在等，不是 no_px4
 TEST_CASE("stale: after depth comes back, the first frame waiting for PX4 is waited for") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.run(1100, 3000, false);  // 深度停在 1000 ms，PX4 照常
@@ -624,7 +623,7 @@ TEST_CASE("stale: after depth comes back, the first frame waiting for PX4 is wai
 
 // 過期的資料不拿來算任何結果：等內插的幀到它的後一筆 PX4 才到時已經超過 500 ms，深度過期了
 TEST_CASE("stale: a waiting frame resolved after depth has gone stale gives no height") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1050, 1050);  // 等 PX4 的後一筆
@@ -637,7 +636,7 @@ TEST_CASE("stale: a waiting frame resolved after depth has gone stale gives no h
 
 // 連續沒有能用的幀從最後一個能用的幀「收到」時算起，不是從它等完內插、算出高度時
 TEST_CASE("stale: no usable frame for 500 ms counts from when the last usable frame arrived") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1050, 1050);  // PX4 只到 1000 ms，等滿 100 ms 後用最後一筆（差 50 ms）
@@ -655,7 +654,7 @@ TEST_CASE("stale: no usable frame for 500 ms counts from when the last usable fr
 // 深度停了不到 500 ms（沒過期）又恢復，PX4 一直正常：恢復的幀在等 PX4 的後一筆時是在等，
 // 沒收到幀不算「沒有能用的幀」
 TEST_CASE("stale: after a depth pause under 500 ms, the frame waiting for PX4 is waited for") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.run(1100, 1400, false);  // 深度停在 1000 ms，PX4 照常
@@ -673,7 +672,7 @@ TEST_CASE("stale: after a depth pause under 500 ms, the frame waiting for PX4 is
 // PX4 的時間一直快 2 秒，每一幀都被丟掉；深度停超過 500 ms 再恢復，恢復的幀也被丟掉時馬上是 no_px4，
 // 不從恢復的那一幀重新算 500 ms
 TEST_CASE("stale: frames still dropped after a depth gap are no_px4 at once") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.set_px4_offset(2000);
     link.run(2000, 2600);
@@ -687,7 +686,7 @@ TEST_CASE("stale: frames still dropped after a depth gap are no_px4 at once") {
 // 深度停之前最後一幀內插不到；停超過 500 ms 再恢復時，恢復的幀在等 PX4 就是在等，
 // 停之前的失敗不算到恢復之後
 TEST_CASE("stale: a failed frame before a depth gap does not carry over after depth comes back") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1150, 1050);  // PX4 只到 1000 ms，差 150 ms 內插不到
@@ -709,7 +708,7 @@ TEST_CASE("stale: a failed frame before a depth gap does not carry over after de
 
 // 等內插的幀到處理時深度已經過期、也內插不到：兩個都成立時是 no_depth（§5）
 TEST_CASE("stale: a waiting frame that cannot be interpolated after depth has gone stale is no_depth") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1050, 1050);  // 等 PX4 的後一筆
@@ -720,7 +719,7 @@ TEST_CASE("stale: a waiting frame that cannot be interpolated after depth has go
 
 // 判成不能用的幀之後又有能用的幀：之前的不能用不再算。之後深度停了不到 500 ms，恢復的幀在等 PX4 就是在等
 TEST_CASE("stale: a usable frame clears earlier unusable ones") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1150, 1050);  // PX4 只到 1000 ms，差 150 ms 內插不到
@@ -740,7 +739,7 @@ TEST_CASE("stale: a usable frame clears earlier unusable ones") {
 // §8.1：請求時的最新一幀還在等內插就等它的結果。之前有一幀被丟掉、深度又停了一陣子，
 // 離最後一個能用的幀超過 500 ms 時也一樣
 TEST_CASE("suggest waits: the newest frame waiting for PX4 is waited for even after 500 ms without a usable frame") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.run(1100, 1400, false);  // 深度停在 1000 ms，PX4 照常
@@ -757,7 +756,7 @@ TEST_CASE("suggest waits: the newest frame waiting for PX4 is waited for even af
 
 // 同上，請求時的最新一幀排在等待中的幀後面：也等它
 TEST_CASE("suggest waits: the newest frame queued behind a waiting one is waited for too") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.run(1100, 1400, false);  // 深度停在 1000 ms，PX4 照常
@@ -775,7 +774,7 @@ TEST_CASE("suggest waits: the newest frame queued behind a waiting one is waited
 
 // 同上，請求時的最新一幀還沒判出來就被更新的幀擠出排隊：等擠掉它的那一幀
 TEST_CASE("suggest waits: when the queued newest frame is replaced, the replacing frame is waited for") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.run(1100, 1400, false);  // 深度停在 1000 ms，PX4 照常
@@ -794,7 +793,7 @@ TEST_CASE("suggest waits: when the queued newest frame is replaced, the replacin
 
 // 等待中的幀到期的那個事件剛好收到新幀：排在後面的請求時那一幀先判，不被新幀擠掉
 TEST_CASE("suggest waits: the queued newest frame is judged before a frame arriving at the waiting frame's deadline") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.run(1100, 1400, false);  // 深度停在 1000 ms，PX4 照常
@@ -813,7 +812,7 @@ TEST_CASE("suggest waits: the queued newest frame is judged before a frame arriv
 
 // 請求時的最新一幀在等內插、後面排的幀被更新的擠掉：推薦還是用請求時的那一幀，不改等更新的
 TEST_CASE("suggest waits: frames replaced behind the requested one do not move the wait") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Link link(config);
     link.run(0, 1000);
     link.frame(1050, 1050);  // 等 PX4 的後一筆

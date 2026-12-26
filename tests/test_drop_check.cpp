@@ -24,7 +24,6 @@ using synthetic::Scene;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 constexpr double kDegree = 3.14159265358979323846 / 180.0;
 
 Now at(int ms) { return Now{} + std::chrono::milliseconds(ms); }
@@ -138,7 +137,7 @@ bool one_of(const std::string& result, std::initializer_list<const char*> expect
 }  // namespace
 
 TEST_CASE("drop check: flat level ground passes") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const std::optional<DropCheck> result = drop_check(config, {}, hover(3.0));
     REQUIRE(result.has_value());
     CHECK(result->request_id == 7);
@@ -156,7 +155,7 @@ TEST_CASE("drop check: flat level ground passes") {
 
 // 傾角 = acos(cos(roll)·cos(pitch))，門檻 5°（§7）
 TEST_CASE("drop check: tilted more than the limit") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Pose pose = hover(3.0);
     SUBCASE("roll 6 degrees") {
         pose.roll = 6.0 * kDegree;
@@ -175,7 +174,7 @@ TEST_CASE("drop check: tilted more than the limit") {
 
 // 水平速度 hypot(vx, vy)，門檻 0.3 m/s（§7）
 TEST_CASE("drop check: moving faster than the limit") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const Pose pose = hover(3.0);
     const std::vector<std::vector<std::uint16_t>> flat(
         static_cast<std::size_t>(config.drop_check.frames), synthetic::synthesize_depth({}, config.camera, pose));
@@ -194,7 +193,7 @@ TEST_CASE("drop check: moving faster than the limit") {
 // 速度不是有限值的位置整筆不收：收了會內插出 NaN，NaN > 0.3 不成立，在移動也會判合格。
 // 0～1000 ms 每 100 ms 一筆 1 m/s，50 ms 多一筆壞的
 TEST_CASE("drop check: a position whose speed is not finite is ignored") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const Pose pose = hover(3.0);
     const std::vector<std::uint16_t> flat = synthetic::synthesize_depth({}, config.camera, pose);
     Position bad{50, 0.0, 0.0, pose.down_m, 1.0, 0.0};
@@ -219,7 +218,7 @@ TEST_CASE("drop check: a position whose speed is not finite is ignored") {
 // PX4 的速度內插到幀時間：sim time 0 → 1000 ms 從 0 等加速到 0.55 m/s（每 100 ms 一筆），t ms 是 0.00055·t m/s。
 // 540 ms 是 0.297（合格），用了後一筆（600 ms）會是 0.33；560 ms 是 0.308（moving），用了前一筆（500 ms）會是 0.275
 TEST_CASE("drop check: the speed of each frame is interpolated to the frame time") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const Pose pose = hover(3.0);
     const std::vector<std::uint16_t> flat = synthetic::synthesize_depth({}, config.camera, pose);
     double vx = 0.0;
@@ -248,7 +247,7 @@ TEST_CASE("drop check: the speed of each frame is interpolated to the frame time
 
 // agl > drop_max_height（5 m）是 too_high；量不到 agl 時跳過這一步（§7）
 TEST_CASE("drop check: height above flat ground") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     SUBCASE("3 m passes") { CHECK(verdict(config, {}, hover(3.0)) == "ok"); }
     SUBCASE("5 m passes") { CHECK(verdict(config, {}, hover(5.0)) == "ok"); }
     SUBCASE("7.5 m is too_high") { CHECK(verdict(config, {}, hover(7.5)) == "too_high"); }
@@ -264,7 +263,7 @@ TEST_CASE("drop check: height above flat ground") {
 //   就是 §11 投放高度下限的公式 (Zw/2 + r) / tan(vfov/2 − 5°)
 // - 相機往前 0.3 m：後面的角離相機 1.55 m，水平時 ≈ 3.58 m
 TEST_CASE("drop check: too low to see all of Z and its ring") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Pose pose;
     SUBCASE("level: 2.8 m is too_low, 3.0 m passes") {
         CHECK(verdict(config, {}, hover(2.8)) == "too_low");
@@ -330,9 +329,33 @@ TEST_CASE("drop check: too low to see all of Z and its ring") {
     }
 }
 
+// 預設設定檔的相機：x500_rescue_grip，機身中心前方 0.15 m、下方 0.15 m（G2b）。後面的角離相機 1.25 + 0.15 = 1.4 m：
+// - 水平 1.4 / tan 23.41° ≈ 3.23 m；pitch 5° 時 1.4 / tan 18.41° ≈ 4.21 m（§11 的下限）
+// - pitch −5° 時卡前面的角：1.25 − 0.15 = 1.1 m，1.1 / tan 18.41° ≈ 3.30 m
+// 投放高度 4.5 m（§11）在這些傾角都要合格。高度從相機量起，機身中心高 R·t_cam 的 z：0.15·cos p − 0.15·sin p
+TEST_CASE("drop check: the lowest height with the shipped camera offset (spec section 11)") {
+    const Config config = load_config("config/dev_board.json");
+    const auto at_height = [&](double camera_height_m, double pitch_deg) {
+        const double pitch = pitch_deg * kDegree;
+        Pose pose = hover(camera_height_m + 0.15 * std::cos(pitch) - 0.15 * std::sin(pitch));
+        pose.pitch = pitch;
+        return verdict(config, {}, pose);
+    };
+    CHECK(at_height(3.15, 0.0) == "too_low");
+    CHECK(at_height(3.3, 0.0) == "ok");
+    CHECK(at_height(4.15, 5.0) == "too_low");
+    CHECK(at_height(4.3, 5.0) == "ok");
+    CHECK(at_height(3.25, -5.0) == "too_low");
+    CHECK(at_height(3.4, -5.0) == "ok");
+    for (const double pitch_deg : {-5.0, 0.0, 5.0}) {
+        CAPTURE(pitch_deg);
+        CHECK(at_height(4.5, pitch_deg) == "ok");
+    }
+}
+
 // 視野夠寬時四個角在 0.2 m 也看得到，仍因為 agl < 0.3 m 是 too_low
 TEST_CASE("drop check: closer than the minimum distance is too_low") {
-    Config config = load_config(kConfigPath);
+    Config config = test_support::centred_camera_config();
     config.camera.depth.fx = config.camera.depth.fy = 8.0;
     config.camera.rgb.fx = config.camera.rgb.fy = 32.0;
     SUBCASE("0.2 m is too_low") { CHECK(verdict(config, {}, hover(0.2)) == "too_low"); }
@@ -341,7 +364,7 @@ TEST_CASE("drop check: closer than the minimum distance is too_low") {
 
 // 一幀依序檢查 tilted → moving → too_high／too_low → evaluate，第一個成立的就是這一幀的原因（§7）
 TEST_CASE("drop check: each frame reports the first check that fails") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     SUBCASE("tilted and moving is tilted") {
         Pose pose = hover(3.0);
         pose.roll = 6.0 * kDegree;
@@ -359,7 +382,7 @@ TEST_CASE("drop check: each frame reports the first check that fails") {
 
 // 0.5 × 0.5 m 的坑對齊細格，在 Z 正中央的 2×2 格
 TEST_CASE("drop check: a pit in the middle of Z") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     SUBCASE("0.3 m deep is rough") {
         scene.pits.push_back(centre_pit(0.3));
@@ -378,7 +401,7 @@ TEST_CASE("drop check: a pit in the middle of Z") {
 }
 
 TEST_CASE("drop check: sloped ground") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     SUBCASE("9 degrees passes") {
         scene.rise_per_north = std::tan(9.0 * kDegree);
@@ -392,7 +415,7 @@ TEST_CASE("drop check: sloped ground") {
 
 // 0.5 × 0.5 m、高 0.6 m 的石頭對齊細格，在 Z 裡
 TEST_CASE("drop check: a rock in Z is rough") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.blocks.push_back({{0.0, 0.5, 0.0, 0.5}, 0.6});
     CHECK(verdict(config, scene, hover(3.0)) == "rough");
@@ -400,7 +423,7 @@ TEST_CASE("drop check: a rock in Z is rough") {
 
 // 外圈是 Z 往外 0.75 m：x 或 y 在 0.5～1.25 m（含負的那邊）
 TEST_CASE("drop check: a standing person in the ring is a hole") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.blocks.push_back({{0.75, 1.05, -0.25, 0.25}, 1.7});
     CHECK(verdict(config, scene, hover(3.0)) == "hole");
@@ -408,7 +431,7 @@ TEST_CASE("drop check: a standing person in the ring is a hole") {
 
 // 0.2 m 寬、比箱子窄，規則 A 抓不到；延伸到外圈外面，規則 B 抓得到
 TEST_CASE("drop check: a narrow slit running from Z out of the ring is a hole") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     SUBCASE("forward") { scene.pits.push_back({{0.0, 10.0, 0.0, 0.2}, 1.0}); }
     SUBCASE("back") { scene.pits.push_back({{-10.0, 0.0, 0.0, 0.2}, 1.0}); }
@@ -418,7 +441,7 @@ TEST_CASE("drop check: a narrow slit running from Z out of the ring is a hole") 
 }
 
 TEST_CASE("drop check: pixels set to 0") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     synthetic::Options options;
     SUBCASE("4 separate cells in Z are invalid_depth") {
         options.invalid = {pixels_over(config, 3.0, -0.5, -0.25, -0.5, -0.25),
@@ -447,7 +470,7 @@ TEST_CASE("drop check: pixels set to 0") {
 
 // 0.5 × 0.5 m 的坑對齊細格，整個在外圈裡
 TEST_CASE("drop check: a pit in the ring") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     SUBCASE("0.3 m deep passes") {
         scene.pits.push_back({{0.5, 1.0, 0.0, 0.5}, 0.3});
@@ -461,7 +484,7 @@ TEST_CASE("drop check: a pit in the ring") {
 
 // Z 的邊界在 x = 0.5 m：坑一半在 Z、一半在外圈
 TEST_CASE("drop check: a 0.5 m pit across the edge of Z") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.pits.push_back({{0.25, 0.75, -0.25, 0.25}, 1.0});
     SUBCASE("alone") {}
@@ -471,14 +494,14 @@ TEST_CASE("drop check: a 0.5 m pit across the edge of Z") {
 
 // 沒對齊細格：部分在坑裡的格子平均低不到 D，會被當成內點把平面往下拉，要排除後重新擬合才看得出坑
 TEST_CASE("drop check: an unaligned 0.5 m pit across the edge of Z is a hole") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.pits.push_back({{-0.75, -0.25, -0.4, 0.1}, 0.5});
     CHECK(verdict(config, scene, hover(3.0)) == "hole");
 }
 
 TEST_CASE("drop check: a 0.5 m wide, 1 m deep crack") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     SUBCASE("aligned with the cells") { scene.pits.push_back({{0.25, 0.75, -10.0, 10.0}, 1.0}); }
     SUBCASE("not aligned") { scene.pits.push_back({{0.35, 0.85, -10.0, 10.0}, 1.0}); }
@@ -487,7 +510,7 @@ TEST_CASE("drop check: a 0.5 m wide, 1 m deep crack") {
 
 // 離坑底 3 m，坑深 1 m
 TEST_CASE("drop check: Z on the bottom of a 1 m deep pit") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     SUBCASE("1.5 m wide is a hole") {
         scene.pits.push_back({{-0.75, 0.75, -0.75, 0.75}, 1.0});
@@ -505,7 +528,7 @@ TEST_CASE("drop check: Z on the bottom of a 1 m deep pit") {
 
 // 0.2 × 0.2 m、深 1 m，在一格的中間，四周是平地
 TEST_CASE("drop check: an isolated 0.2 m pit in the ring passes") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     SUBCASE("innermost cell") { scene.pits.push_back({{0.525, 0.725, 0.025, 0.225}, 1.0}); }
     SUBCASE("outermost cell") { scene.pits.push_back({{1.025, 1.225, 0.025, 0.225}, 1.0}); }
@@ -514,7 +537,7 @@ TEST_CASE("drop check: an isolated 0.2 m pit in the ring passes") {
 
 // 10 m 高的建築，離底下的地面 3 m
 TEST_CASE("drop check: a 10 m building") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     SUBCASE("middle of the roof passes") {
         scene.blocks.push_back({{-20.0, 20.0, -20.0, 20.0}, 10.0});
@@ -540,7 +563,7 @@ TEST_CASE("drop check: a 10 m building") {
 
 // 1.7 × 0.45 m、高 0.25 m，比 D 矮
 TEST_CASE("drop check: a person lying down") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     SUBCASE("in the ring passes (known limitation)") {
         scene.blocks.push_back({{0.7, 1.15, -0.85, 0.85}, 0.25});
@@ -553,8 +576,8 @@ TEST_CASE("drop check: a person lying down") {
 }
 
 // 漏判：坑整個在 Z＋外圈（x、y 都在 −1.25～1.25 m）裡卻判合格（GLOSSARY.md）。M1 spec 的小模擬是 2.5%、4%
-TEST_CASE("drop check: misses 10% or fewer of 100 random 0.5 m pits at 4 m") {
-    const Config config = load_config(kConfigPath);
+TEST_CASE("drop check: misses 10% or fewer of 100 random 0.5 m pits at 4.5 m") {
+    const Config config = test_support::centred_camera_config();
     for (const double noise : {0.0, 0.02}) {
         CAPTURE(noise);
         std::mt19937 random(20261128);
@@ -571,7 +594,7 @@ TEST_CASE("drop check: misses 10% or fewer of 100 random 0.5 m pits at 4 m") {
             synthetic::Options options;
             options.noise_stddev_m = noise;
             options.seed = static_cast<std::uint32_t>(i);
-            if (verdict(config, scene, hover(4.0), options) == "ok") {
+            if (verdict(config, scene, hover(4.5), options) == "ok") {
                 ++missed;
             }
         }
@@ -583,7 +606,7 @@ TEST_CASE("drop check: misses 10% or fewer of 100 random 0.5 m pits at 4 m") {
 
 // 請求之前收到的是坑，之後是平地：只算之後的
 TEST_CASE("drop check: only frames after the request count, each frame_id once") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const Pose pose = hover(3.0);
     Scene pit;
     pit.pits.push_back(centre_pit(0.5));
@@ -613,7 +636,7 @@ TEST_CASE("drop check: only frames after the request count, each frame_id once")
 
 // 收幀途中又收到 check_request：只跟等待中的確認比，比它大才取代（§7、05 的決定 O1）
 TEST_CASE("drop check: a second request while frames are being collected") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const std::vector<std::uint16_t> flat = synthetic::synthesize_depth({}, config.camera, hover(3.0));
     DecisionCore core(config);
     core.on_attitude({0, 0.0, 0.0, 0.0}, at(0));
@@ -675,7 +698,7 @@ TEST_CASE("drop check: a second request while frames are being collected") {
 
 // 深度 5 FPS：請求後 200、400、…、1400 ms 收到 7 幀（前 2 幀是坑），1.5 秒（本機時鐘）收不滿 10 幀
 TEST_CASE("drop check: not enough frames within 1.5 s is no_depth") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const Pose pose = hover(3.0);
     const std::vector<std::uint16_t> flat = synthetic::synthesize_depth({}, config.camera, pose);
     Scene pit;
@@ -707,7 +730,7 @@ TEST_CASE("drop check: not enough frames within 1.5 s is no_depth") {
 
 // §5、§9.2：從沒收過深度幀時馬上回 no_depth，frame_timestamp 是空的
 TEST_CASE("drop check: no depth frame at all is no_depth at once, without a frame_timestamp") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     DecisionCore core(config);
     const std::optional<DropCheck> result = core.on_check_request({1}, at(0)).drop_check;
     REQUIRE(result.has_value());
@@ -721,7 +744,7 @@ TEST_CASE("drop check: no depth frame at all is no_depth at once, without a fram
 // 1.5 秒的期限每個事件都檢查：請求後 100～900 ms 收到 9 幀，之後只重送第 9 幀（同一個 frame_id 不再算），
 // 資料一直沒過期，1.5 秒時的第一個事件就回 no_depth
 TEST_CASE("drop check: every event answers no_depth once 1.5 s have passed") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const std::vector<std::uint16_t> flat = synthetic::synthesize_depth({}, config.camera, hover(3.0));
     DecisionCore core(config);
     core.on_attitude({0, 0.0, 0.0, 0.0}, at(0));
@@ -770,7 +793,7 @@ TEST_CASE("drop check: every event answers no_depth once 1.5 s have passed") {
 }
 
 TEST_CASE("drop check: when every frame fails the same way, counts has that reason for all frames") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.pits.push_back(centre_pit(0.5));
     const std::optional<DropCheck> result = drop_check(config, scene, hover(3.0));
@@ -781,7 +804,7 @@ TEST_CASE("drop check: when every frame fails the same way, counts has that reas
 
 // 10 幀的結果不同時照 §7 合併：合格 ≥ 8 幀就合格，否則取最多的原因，平手時 hole 優先
 TEST_CASE("drop check: frames that disagree are merged") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const Pose pose = hover(3.0);
     const std::vector<std::uint16_t> flat = synthetic::synthesize_depth({}, config.camera, pose);
     Scene pit;
@@ -835,7 +858,7 @@ TEST_CASE("drop check: frames that disagree are merged") {
 // 飛行狀態的原因也照 §7 合併。平手的順序 invalid_depth > too_low > too_high > tilted > moving，
 // 每一對相鄰的都跑兩種順序：贏是因為優先順序，不是因為先到或後到
 TEST_CASE("drop check: flight state reasons are merged with the same rule") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const std::vector<std::uint16_t> flat = synthetic::synthesize_depth({}, config.camera, hover(3.0));
     const std::vector<std::uint16_t> high = synthetic::synthesize_depth({}, config.camera, hover(7.5));
     const std::vector<std::uint16_t> low = synthetic::synthesize_depth({}, config.camera, hover(1.5));
@@ -901,7 +924,7 @@ TEST_CASE("drop check: flight state reasons are merged with the same rule") {
 // 4.9 m 高時一格 0.25 m 是 0.25 × 138.5641 / 4.9 ≈ 7.07 個像素，Z＋外圈的每格都是 7 × 7 個像素。
 // 2×2 格每格 30 個改成 0：剩 19 個有效點，但無效比例 61%
 TEST_CASE("drop check: cells with more than half of their pixels invalid are UNKNOWN") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     std::vector<std::uint16_t> depth = synthetic::synthesize_depth({}, config.camera, hover(4.9));
     for (const auto& [ix, iy] : {std::pair{0, 0}, {0, 1}, {1, 0}, {1, 1}}) {
         const std::vector<std::size_t> pixels = pixels_in(config, 4.9, ix, iy);
@@ -917,7 +940,7 @@ TEST_CASE("drop check: cells with more than half of their pixels invalid are UNK
 // 2×2 格每格改 2 個成 0：剩 2 個有效點，無效比例剛好 50%。
 // 高度只是為了每格的像素少，投放高度上限放寬到 17 m，才不會先判 too_high
 TEST_CASE("drop check: cells with fewer than 3 valid points are UNKNOWN") {
-    Config config = load_config(kConfigPath);
+    Config config = test_support::centred_camera_config();
     config.drop_check.drop_max_height_m = 17.0;
     std::vector<std::uint16_t> depth = synthetic::synthesize_depth({}, config.camera, hover(16.5));
     for (const auto& [ix, iy] : {std::pair{0, 0}, {0, 1}, {1, 0}, {1, 1}}) {
@@ -933,7 +956,7 @@ TEST_CASE("drop check: cells with fewer than 3 valid points are UNKNOWN") {
 // （只挑加深後仍落在同一格的像素）：10 個時 h20 是低的點，四格都是 LOW；9 個時不是 LOW，
 // 但那些點讓 Z 的粗糙度超過 R
 TEST_CASE("drop check: LOW looks at the 20th percentile of a cell's heights") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const auto with_deep_points = [&](std::size_t count) {
         std::vector<std::uint16_t> depth = synthetic::synthesize_depth({}, config.camera, hover(4.9));
         for (const auto& [ix, iy] : {std::pair{-1, -1}, {-1, 0}, {0, -1}, {0, 0}}) {
@@ -955,7 +978,7 @@ TEST_CASE("drop check: LOW looks at the 20th percentile of a cell's heights") {
 // 4.9 m 高，每格 49 個點（見上面）。坑的格子平均低 0.18 m，agl 會超過 5 m，
 // 投放高度上限放寬到 6 m，才不會先判 too_high
 TEST_CASE("drop check: too few cells left after removing pit cells is a hole") {
-    Config config = load_config(kConfigPath);
+    Config config = test_support::centred_camera_config();
     config.drop_check.drop_max_height_m = 6.0;
     std::vector<std::uint16_t> depth = synthetic::synthesize_depth({}, config.camera, hover(4.9));
     for (int ix = -2; ix < 2; ++ix) {
@@ -976,7 +999,7 @@ TEST_CASE("drop check: too few cells left after removing pit cells is a hole") {
 
 // Z 是 x 在 −0.5～0.5 m 的 4 排
 TEST_CASE("drop check: at least half of Z must have depth") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     synthetic::Options options;
     SUBCASE("half of Z without depth goes on to the rules") {
         options.invalid = {pixels_over(config, 3.0, -0.5, 0.0, -0.5, 0.5)};
@@ -991,7 +1014,7 @@ TEST_CASE("drop check: at least half of Z must have depth") {
 // Z 前半在 0.5 m 高的台上：8 格 h = −3.5、8 格 h = −4。h_med 取中間兩格的平均，所有格子都是內點，
 // 擬合出很斜的面（§6.2「台階會被算成坡度」）。離地 4 m（§14）：agl 是 3.75 m，四個角看得到（> 2.89 m）
 TEST_CASE("drop check: a 0.5 m step across the middle of Z is slope") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.blocks.push_back({{0.0, 10.0, -10.0, 10.0}, 0.5});
     CHECK(verdict(config, scene, hover(4.0)) == "slope");
@@ -999,7 +1022,7 @@ TEST_CASE("drop check: a 0.5 m step across the middle of Z is slope") {
 
 // 畫面右邊有 5 m 深的坑（在細格範圍外）。無效像素要打到中位數高度（平地），不是最低的點
 TEST_CASE("drop check: invalid pixels land at the median height of the frame") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.pits.push_back({{-10.0, 10.0, 1.75, 2.75}, 5.0});
     synthetic::Options options;
@@ -1012,7 +1035,7 @@ TEST_CASE("drop check: invalid pixels land at the median height of the frame") {
 
 // 外圈到 1.25 m 為止，人站在外面那一格
 TEST_CASE("drop check: a standing person just outside the ring passes") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.blocks.push_back({{1.3, 1.45, -0.25, 0.25}, 1.7});
     CHECK(verdict(config, scene, hover(3.0)) == "ok");
@@ -1020,7 +1043,7 @@ TEST_CASE("drop check: a standing person just outside the ring passes") {
 
 // 0.2 m 寬、比箱子窄，兩端都在外圈裡，沒有延伸到外面
 TEST_CASE("drop check: a narrow slit that stays inside the ring passes") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.pits.push_back({{-1.0, 1.0, 0.025, 0.225}, 1.0});
     CHECK(verdict(config, scene, hover(3.0)) == "ok");
@@ -1029,7 +1052,7 @@ TEST_CASE("drop check: a narrow slit that stays inside the ring passes") {
 // 9° 的斜面往東北升高，Z 裡沿著西北—東南的對角線少 4 格：剩下的格子 x、y 有相關，
 // 擬合要用到 Σxy 才會是 9°（不然會超過 10° 判 slope）
 TEST_CASE("drop check: the plane fit handles cells missing along a diagonal") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     const double rise = std::tan(9.0 * kDegree) / std::sqrt(2.0);
     scene.rise_per_north = rise;
