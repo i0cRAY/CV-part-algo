@@ -330,7 +330,7 @@ TEST_CASE("drop check: too low to see all of Z and its ring") {
 }
 
 // 預設設定檔的相機：x500_rescue_grip，機身中心前方 0.15 m、下方 0.15 m（G2b）。後面的角離相機 1.25 + 0.15 = 1.4 m：
-// - 水平 1.4 / tan 23.41° ≈ 3.23 m；pitch 5° 時 1.4 / tan 18.41° ≈ 4.21 m（§11 的下限）
+// - 水平 1.4 / tan 23.41° ≈ 3.23 m；pitch 4° 時 1.4 / tan 19.41° ≈ 3.97 m；pitch 5° 時 1.4 / tan 18.41° ≈ 4.21 m（§11 的下限）
 // - pitch −5° 時卡前面的角：1.25 − 0.15 = 1.1 m，1.1 / tan 18.41° ≈ 3.30 m
 // 投放高度 4.5 m（§11）在這些傾角都要合格。高度從相機量起，機身中心高 R·t_cam 的 z：0.15·cos p − 0.15·sin p
 TEST_CASE("drop check: the lowest height with the shipped camera offset (spec section 11)") {
@@ -345,6 +345,11 @@ TEST_CASE("drop check: the lowest height with the shipped camera offset (spec se
     CHECK(at_height(3.3, 0.0) == "ok");
     CHECK(at_height(4.15, 5.0) == "too_low");
     CHECK(at_height(4.3, 5.0) == "ok");
+    // §14「離地 3.5 m 和 4.5 m，pitch 4° 時按確認」。Gazebo 裡懸停時傾不住 4°，只在這裡驗（M3 03）
+    CHECK(at_height(3.5, 4.0) == "too_low");
+    CHECK(at_height(4.5, 4.0) == "ok");
+    CHECK(at_height(3.9, 4.0) == "too_low");
+    CHECK(at_height(4.05, 4.0) == "ok");
     CHECK(at_height(3.25, -5.0) == "too_low");
     CHECK(at_height(3.4, -5.0) == "ok");
     for (const double pitch_deg : {-5.0, 0.0, 5.0}) {
