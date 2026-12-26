@@ -1,0 +1,69 @@
+<?xml version="1.0" ?>
+<!--
+  flat：只有平地和物資箱（M3 03，manual-tests 3.6、3.7、3.9）。由 sim/start.sh flat 掛進容器，不在 image 裡。
+  地面 200 × 200 m：hfov 60°、離地 25 m 時畫面約 29 × 22 m，飛離原點幾十公尺也還是全部是地面。
+  物理、磁場、GPS 原點、地面和物資箱跟 Gazebo 組的 rescue_lesson4 一樣，飛行表現才能互相比較。
+  PX4 世界檔規則：不放無人機、不寫 plugin、world name 跟檔名一樣。
+-->
+<sdf version="1.9">
+  <world name="flat">
+    <physics name="4ms" type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <gravity>0 0 -9.8</gravity>
+    <magnetic_field>-2.8e-06 3.6e-05 -2.6e-05</magnetic_field>
+    <atmosphere type="adiabatic"/>
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.66 0.79 0.94 1</background>
+      <grid>false</grid>
+      <shadows>false</shadows>
+    </scene>
+    <light name="sun" type="directional">
+      <pose>0 0 50 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>1 0.97 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.4 0.3 -0.85</direction>
+    </light>
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>22.999109</latitude_deg>
+      <longitude_deg>120.219838</longitude_deg>
+      <elevation>15</elevation>
+    </spherical_coordinates>
+
+    <model name="ground">
+      <static>true</static>
+      <link name="link">
+        <collision name="c"><geometry><plane><normal>0 0 1</normal><size>200 200</size></plane></geometry></collision>
+        <visual name="v">
+          <geometry><plane><normal>0 0 1</normal><size>200 200</size></plane></geometry>
+          <material><ambient>0.42 0.48 0.3 1</ambient><diffuse>0.42 0.48 0.3 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 物資箱：x500_rescue_grip 生成時掛勾會把它焊在 base_link 上，名稱和 link 名稱不能改 -->
+    <model name="payload_box">
+      <pose>0 0 0.05 0 0 0</pose>
+      <link name="box_link">
+        <inertial>
+          <mass>0.3</mass>
+          <inertia>
+            <ixx>0.0005</ixx><iyy>0.0005</iyy><izz>0.0005</izz>
+            <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+          </inertia>
+        </inertial>
+        <collision name="collision"><geometry><box><size>0.1 0.1 0.1</size></box></geometry></collision>
+        <visual name="visual">
+          <geometry><box><size>0.1 0.1 0.1</size></box></geometry>
+          <material><ambient>1 0.45 0 1</ambient><diffuse>1 0.45 0 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

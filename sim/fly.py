@@ -26,7 +26,7 @@ STABLE_S = 2.0
 LINK_LOST_S = 3.0
 SETPOINT_S = 0.05        # offboard 要一直收到設定點，不能慢於 2 Hz
 IGNORE_ALL_BUT_POSITION_VELOCITY_YAW = 0b100111000000
-ACCELERATION_MPS2 = 0.5  # --speed 起步和煞車的加速度。實測傾角最大 4.9°，再大會超過 tilted 的 5°
+ACCELERATION_MPS2 = 0.5  # --speed 起步和煞車的加速度。實測傾角最大 4.6～5.1°，在 tilted 的 5° 邊緣，不能再大
 PX4_OFFBOARD = 6
 PX4_AUTO, PX4_AUTO_LOITER = 4, 3
 
