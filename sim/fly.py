@@ -93,14 +93,18 @@ def go_to(north, east, down, timeout_s=120):
     sys.exit(f"{timeout_s} 秒內沒有到，差 {math.dist((p.x, p.y, p.z), target):.2f} m，已切回 Hold")
 
 
+def ramp_distance_m(speed_mps):
+    """從 0 加速到 speed_mps（或從 speed_mps 停下）要飛的距離"""
+    return speed_mps ** 2 / (2 * ACCELERATION_MPS2)
+
+
 def fly_line(north, east, down, speed_mps):
-    """設定點從現在的位置沿直線等速移到目標：頭尾各用 ACCELERATION_MPS2 加速、減速，中間維持 speed_mps"""
+    """設定點從現在的位置沿直線等速移到目標：頭尾各用 ACCELERATION_MPS2 加速、減速，中間維持 speed_mps。
+    距離要大於兩段 ramp_distance_m，由 main 在切 offboard 之前檢查"""
     global target, velocity
     start = target
     distance = math.dist(start, (north, east, down))
-    ramp_m = speed_mps ** 2 / (2 * ACCELERATION_MPS2)
-    if distance <= 2 * ramp_m:
-        sys.exit(f"距離 {distance:.1f} m 太短，加速到 {speed_mps} m/s 再停下要 {2 * ramp_m:.1f} m")
+    ramp_m = ramp_distance_m(speed_mps)
     direction = [(b - a) / distance for a, b in zip(start, (north, east, down))]
     ramp_s = speed_mps / ACCELERATION_MPS2
     cruise_s = (distance - 2 * ramp_m) / speed_mps
@@ -136,6 +140,8 @@ def main():
     parser.add_argument("--yaw", type=float, default=90.0)
     parser.add_argument("--speed", type=float)
     args = parser.parse_args()
+    if args.speed is not None and args.speed <= 0:
+        parser.error("--speed 要大於 0")
     north, east = args.north, args.east
     down = -(args.camera_m - CAMERA_UP_M)
     global target, yaw_rad
@@ -153,6 +159,11 @@ def main():
     armed = state["HEARTBEAT"].base_mode & M.MAV_MODE_FLAG_SAFETY_ARMED
     if args.speed is not None and not armed:
         sys.exit("--speed 要先在空中，先不加 --speed 飛到起點")
+    # 要在切 offboard 之前檢查：切過去再結束，PX4 收不到設定點會觸發 failsafe，自己返航降落
+    if args.speed is not None:
+        distance, needed = math.dist((here.x, here.y, here.z), (north, east, down)), 2 * ramp_distance_m(args.speed)
+        if distance <= needed:
+            sys.exit(f"距離 {distance:.1f} m 太短，加速到 {args.speed} m/s 再停下要 {needed:.1f} m，沒有動，繼續懸停")
 
     target = (here.x, here.y, here.z)
     for _ in range(20):  # 切 offboard 之前要先有設定點

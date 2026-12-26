@@ -65,7 +65,13 @@ cmake --preset pc-release && cmake --build --preset pc-release
    sim/fly.sh 0 0 4.5
    ```
 
-5. 移動中確認：印「等速 1.0 m/s」後再等約 5 秒，在假 server 打 `check`，要看到 `moving`（太早按，起步時傾角可能剛好超過 5° 變成 `tilted`）；停穩再打一次，要看到 `ok=true`：
+5. 移動中確認：先飛回起點 4.5 m（重跑時也一樣，不然會從現在的位置斜著飛），等它印「到了，懸停中」：
+
+   ```bash
+   sim/fly.sh 0 0 4.5
+   ```
+
+   再等速往北飛。印「等速 1.0 m/s」後再等約 5 秒，在假 server 打 `check`，要看到 `moving`（太早按，起步時傾角可能剛好超過 5° 變成 `tilted`）；停穩再打一次，要看到 `ok=true`：
 
    ```bash
    sim/fly.sh 20 0 4.5 --speed 1
@@ -96,3 +102,8 @@ cmake --preset pc-release && cmake --build --preset pc-release
 - 起步和煞車的傾角最大到 5.1°，比 `fly.py` 註解原本寫的 4.9° 大，那時按「確認」可能是 `tilted`。加速度沒改，改了註解和手動測試的步驟（等印「等速」再按）。
 - pitch 4° 的單元測試原本沒有用現在的 `t_cam` 測，補了 3.5／4.5 m，和下限 3.97 m 兩邊的 3.9／4.05 m。
 - 「手動測試」的指令 Claude 跑過，使用者還沒跑。
+
+### 2026-12-26：QA 和審查
+
+- 獨立 QA 重飛一次，驗收條件都通過（`agl` 最大差 0.76 mm）。找到一個 M3 02 就有的問題：`fly.sh --speed` 距離太短時，切到 Offboard 之後才報錯結束，PX4 收不到設定點就自己返航；重跑手動測試第 5 步會碰到。改成切換之前先檢查，無人機留在原地懸停。
+- 審查（規範、Spec、Adversarial）只有一個 P3：手動測試第 5 步沒有先回到起點 4.5 m，從別的高度開始會斜著下降，卻一樣回 `moving`。已補上這一步。
