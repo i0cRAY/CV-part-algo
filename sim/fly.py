@@ -161,9 +161,10 @@ def main():
         sys.exit("--speed 要先在空中，先不加 --speed 飛到起點")
     # 要在切 offboard 之前檢查：切過去再結束，PX4 收不到設定點會觸發 failsafe，自己返航降落
     if args.speed is not None:
-        distance, needed = math.dist((here.x, here.y, here.z), (north, east, down)), 2 * ramp_distance_m(args.speed)
-        if distance <= needed:
-            sys.exit(f"距離 {distance:.1f} m 太短，加速到 {args.speed} m/s 再停下要 {needed:.1f} m，沒有動，繼續懸停")
+        distance_m = math.dist((here.x, here.y, here.z), (north, east, down))
+        needed_m = 2 * ramp_distance_m(args.speed)
+        if distance_m <= needed_m:
+            sys.exit(f"距離 {distance_m:.1f} m 太短，加速到 {args.speed} m/s 再停下要 {needed_m:.1f} m，沒有動，繼續懸停")
 
     target = (here.x, here.y, here.z)
     for _ in range(20):  # 切 offboard 之前要先有設定點
