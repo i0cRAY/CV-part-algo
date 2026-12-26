@@ -23,7 +23,6 @@ using namespace test_support;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 // config/dev_board.json 的 camera.depth（檔頭記它，離線回放用不同尺寸的設定檔要報錯）
 constexpr int kDepthWidth = 160;
 constexpr int kDepthHeight = 120;
@@ -196,7 +195,7 @@ struct Session {
 // 平地 3 m 的 2 秒：深度 33 ms 一幀、姿態 10 ms、位置 30 ms、時間前進 50 ms，500 ms 時 server 按推薦、1000 ms 按確認，
 // 1500 ms 深度的 TCP 斷線、1550 ms 重連。sim time 跟本機時間差 0
 Session record_session() {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     RecordingBoard recording(config);
     link::BoardLink& board = recording.board;
     link::ServerLink server(kServerSession);
@@ -240,7 +239,7 @@ Session record_session() {
 
 std::vector<link::Datagram> replay(const std::string& file) {
     std::istringstream in(file);
-    return link::replay_offline(in, load_config(kConfigPath)).sent;
+    return link::replay_offline(in, test_support::centred_camera_config()).sent;
 }
 
 }  // namespace
@@ -273,7 +272,7 @@ TEST_CASE("錄檔最後一個輸入寫到一半：離線回放照樣回放前面
     const Session session = record_session();
     std::istringstream cut(session.file.substr(0, session.file.size() - 3));
 
-    const link::OfflineReplay replayed = link::replay_offline(cut, load_config(kConfigPath));
+    const link::OfflineReplay replayed = link::replay_offline(cut, test_support::centred_camera_config());
 
     CHECK(replayed.truncated);
     // 最後一個輸入是時間前進（2000 ms）：它送出的 height 沒了，前面的一則不少
@@ -283,7 +282,7 @@ TEST_CASE("錄檔最後一個輸入寫到一半：離線回放照樣回放前面
 }
 
 TEST_CASE("TCP 表頭錯亂之後斷線、重連再收到幀：離線回放跟當時一樣（斷線、重連也是錄的輸入）") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     RecordingBoard recording(config);
     link::BoardLink& board = recording.board;
     std::vector<link::Datagram> live;
@@ -316,7 +315,7 @@ TEST_CASE("TCP 表頭錯亂之後斷線、重連再收到幀：離線回放跟�
 TEST_CASE("不是錄檔的輸入：離線回放丟 RecordingError") {
     std::istringstream not_recording(std::string("not a recording"));
 
-    CHECK_THROWS_AS(link::replay_offline(not_recording, load_config(kConfigPath)), link::RecordingError);
+    CHECK_THROWS_AS(link::replay_offline(not_recording, test_support::centred_camera_config()), link::RecordingError);
 }
 
 namespace {
@@ -349,7 +348,7 @@ TEST_CASE("時間前進寫完就 flush，其他輸入不逐筆 flush（被殺掉
 }
 
 TEST_CASE("切到一半的幀遇到斷線、或遇到重連：丟掉半幀，離線回放跟當時一樣（兩種輸入各錄一份）") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     for (const bool disconnect : {true, false}) {
         CAPTURE(disconnect);
         RecordingBoard recording(config);
@@ -379,7 +378,7 @@ TEST_CASE("切到一半的幀遇到斷線、或遇到重連：丟掉半幀，離
 
 TEST_CASE("設定檔的 camera.depth 尺寸跟錄的時候不同：離線回放丟 RecordingError，訊息有兩邊的尺寸") {
     const Session session = record_session();
-    Config other = load_config(kConfigPath);
+    Config other = test_support::centred_camera_config();
     other.camera.depth.width = 80;
     other.camera.depth.height = 60;
     std::istringstream in(session.file);
@@ -394,7 +393,7 @@ TEST_CASE("只有寬或只有高不同也要報錯（尺寸比的是兩個數字
     const Session session = record_session();
     for (const bool width : {true, false}) {
         CAPTURE(width);
-        Config other = load_config(kConfigPath);
+        Config other = test_support::centred_camera_config();
         (width ? other.camera.depth.width : other.camera.depth.height) += 1;
         std::istringstream in(session.file);
 

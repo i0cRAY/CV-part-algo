@@ -3,11 +3,21 @@
 #include <optional>
 #include <string>
 
+#include "core/config.h"
 #include "core/decision_core.h"
 #include "synthetic/synthetic_depth.h"
 
 // 多個測試檔共用的小工具
 namespace test_support {
+
+// 預設設定檔，但相機在機身正中央。給期望值照 t_cam = 0 手算的測試用（像素對到哪一格、多高看得到四個角），
+// 這樣換機型、改設定檔的 t_cam 時不用重算。預設設定檔本身的 t_cam 由 test_config、test_synthetic_scenes
+// 和 test_drop_check、test_suggest 的「shipped camera」測
+inline dev_board::Config centred_camera_config() {
+    dev_board::Config config = dev_board::load_config("config/dev_board.json");
+    config.camera.t_cam = {0.0, 0.0, 0.0};
+    return config;
+}
 
 // 水平停在離平地 height_m 的地方
 inline dev_board::synthetic::Pose hover(double height_m) {

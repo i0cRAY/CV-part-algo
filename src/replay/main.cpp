@@ -42,8 +42,8 @@ using Bytes = std::vector<std::uint8_t>;
 constexpr int kDefaultFramesPerSecond = 30;
 // 命令列 FPS 的上限：再高沒有意義，也避免時間表的週期變 0
 constexpr int kMaxFramesPerSecond = 1000;
-// 預設場景：平地離地 3 m（manual-tests 的 M2 一節）
-constexpr const char* kDefaultScene = "flat-3m";
+// 預設場景：平地離地 4.5 m（manual-tests 的 M2 一節）
+constexpr const char* kDefaultScene = "flat-4.5m";
 // MAVLink 時間偏移的上限（毫秒）：time_boot_ms 是 32 位元，偏移太大會繞回去
 constexpr std::int64_t kMaxMavlinkOffsetMs = 1'000'000'000;
 // 執行中的按鍵（M2 07）：切換停掉／恢復

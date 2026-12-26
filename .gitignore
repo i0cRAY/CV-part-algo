@@ -2,3 +2,5 @@
 build/
 # 假 server 寫的紀錄（docs/manual-tests.md）
 *.log
+# sim/ 的腳本在主機上跑時產生的
+__pycache__/

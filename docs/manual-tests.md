@@ -15,7 +15,7 @@
 
 ## M2 通訊：回放程式＋假 server（PC）
 
-**準備**：一個終端機跑開發板程式，一個跑回放程式，一個跑假 server。回放內容先用合成深度：平地離地 3 m 和 7.5 m。先編譯（README），從專案根目錄執行，Ctrl-C 結束：
+**準備**：一個終端機跑開發板程式，一個跑回放程式，一個跑假 server。回放內容先用合成深度：平地離地 4.5 m 和 7.5 m。先編譯（README），從專案根目錄執行，Ctrl-C 結束：
 
 - 假 server（先開）：收的 port 是設定檔的 `network.server_port`。每則訊息印一行，前面是啟動後幾秒；同樣的內容（不含時間）寫進第二個參數的檔案。`height` 在螢幕上每秒只印一行摘要（這 1 秒收到幾則、幾則 `agl` 沒有值、最後一則的 `agl`），檔案照樣每則一行（M2 04 O1）。在終端機打指令（一行一個）送請求到 `network.board_host`、`command_port`：`suggest`（推薦）、`next`（換一個）、`check`（確認）；送出的請求印 `sent …`，只印不寫檔。收到結果會自動回 ack
 
@@ -24,7 +24,7 @@
   ```
 
 - 回放程式：當 TCP server，綁設定檔的 `network.depth_port`，送合成深度；同時代替 PX4 用 UDP 送 MAVLink 到 `network.board_host`、`mavlink_port`：`ATTITUDE` 100 Hz、`LOCAL_POSITION_NED` 30 Hz，`time_boot_ms` 跟深度幀的 sim time 同一個零點。印出連上、斷線、關掉舊連線。選項（都可以不給）：
-  - `--scene <名字>`：場景，預設 `flat-3m`。名字寫錯會印可用的名字。`flat-3m`、`flat-7.5m`（平地離地 3 m、7.5 m）；`zone-2x2-invalid`、`zone-row-invalid`、`zone-4-cells-invalid`、`zone-all-invalid`（3 m 平地，Z 內 2×2 格、一整排 4 格延伸到外圈外、4 個分開的格、整片 Z 的深度像素改成 0，2.15～2.18）；`check-8ok-2hole`、`check-7ok-3hole`、`check-4ok-3hole-3slope`（3 m，每 10 幀一個循環：8 幀平地＋2 幀 `hole`、7＋3、4＋3 `hole`＋3 `slope`，2.19～2.21；循環的 10 幀不管確認從哪一幀開始收，各種幀的數量都一樣。前提是開發板收到連續的 10 幀：FPS 開很高或板子太慢而丟幀時數量會變，用預設的 30 FPS）
+  - `--scene <名字>`：場景，預設 `flat-4.5m`（2026-12-26 以前是 `flat-3m`）。名字寫錯會印可用的名字。`flat-4.5m`、`flat-7.5m`（平地離地 4.5 m、7.5 m，從相機量起）；`zone-2x2-invalid`、`zone-row-invalid`、`zone-4-cells-invalid`、`zone-all-invalid`（4.5 m 平地，Z 內 2×2 格、一整排 4 格延伸到外圈外、4 個分開的格、整片 Z 的深度像素改成 0，2.15～2.18）；`check-8ok-2hole`、`check-7ok-3hole`、`check-4ok-3hole-3slope`（4.5 m，每 10 幀一個循環：8 幀平地＋2 幀 `hole`、7＋3、4＋3 `hole`＋3 `slope`，2.19～2.21；循環的 10 幀不管確認從哪一幀開始收，各種幀的數量都一樣。前提是開發板收到連續的 10 幀：FPS 開很高或板子太慢而丟幀時數量會變，用預設的 30 FPS）
   - `--fps <1～1000>`：深度的 FPS，預設 30（2.11 用 5）。MAVLink 頻率不變
   - `--mavlink-offset-ms <毫秒>`：MAVLink 的 `time_boot_ms` 加上這個偏移，可以是負的（2.9 用 2000）。負的偏移在最前面幾秒算出來是負數，那幾秒不送 MAVLink
   - 執行中按鍵（不用按 Enter，stdin 是終端機時；從管線讀也行）：`d` 停掉／恢復深度，`m` 停掉／恢復 MAVLink，每次印一行。停掉時連線和計時照舊，只是不送；恢復後 sim time、`time_boot_ms` 是現在的時間，所以開發板看到的是一段空白。停掉深度超過 3 秒開發板會因為 `recv` 逾時重連（§4），連線自己恢復
@@ -62,10 +62,10 @@
 | # | 步驟 | 看什麼 | 通過 |
 | - | ---- | ------ | ---- |
 | 2.1 | 只開開發板程式 | 假 server 收到的 heartbeat | 1 Hz；`state` = `no_depth`，`timestamp` = `null` |
-| 2.2 | 開回放程式（3 m 平地） | heartbeat、`height` | `state` = `ok`；`height` ≥ 10 Hz、`agl` ≈ 3.0 |
+| 2.2 | 開回放程式（4.5 m 平地） | heartbeat、`height` | `state` = `ok`；`height` ≥ 10 Hz、`agl` ≈ 4.5 |
 | 2.3 | 回放 7.5 m（`--scene flat-7.5m`），假 server 送「推薦」 | 推薦結果 | 找得到；有 `ack` |
 | 2.4 | 接著送「換一個」 | 第二個點 | 離第一個點 ≥ 排除半徑 |
-| 2.5 | 回放 3 m（`--scene flat-3m`，預設），送「確認」 | 確認結果 | 合格（`ok=true`） |
+| 2.5 | 回放 4.5 m（`--scene flat-4.5m`，預設），送「確認」 | 確認結果 | 合格（`ok=true`） |
 
 ### 異常（M1 測過規則，這裡走網路複驗）
 
@@ -105,8 +105,8 @@
 
 | # | 步驟 | 通過 |
 | - | ---- | ---- |
-| 2.22 | 開發板程式加 `--record rec.bin`（`rec.bin` 已經有的話先刪掉），回放 3 m 平地，假 server 按「推薦」、「確認」各一次，Ctrl-C 結束三支程式。再 `--replay-offline rec.bin` 兩次，輸出各存成檔案 | 兩次輸出完全一樣；跟假 server 的 log 檔逐行相同（`diff` 沒有差別） |
-| 2.23 | 開新的假 server、開發板程式（不加 `--record`），回放程式 `--play rec.bin` | 播完印 `recording finished`；假 server 的 `height` 的 `agl` 都是 3.000，heartbeat `state=ok`、`fps` 約 30 |
+| 2.22 | 開發板程式加 `--record rec.bin`（`rec.bin` 已經有的話先刪掉），回放 4.5 m 平地，假 server 按「推薦」、「確認」各一次，Ctrl-C 結束三支程式。再 `--replay-offline rec.bin` 兩次，輸出各存成檔案 | 兩次輸出完全一樣；跟假 server 的 log 檔逐行相同（`diff` 沒有差別） |
+| 2.23 | 開新的假 server、開發板程式（不加 `--record`），回放程式 `--play rec.bin` | 播完印 `recording finished`；假 server 的 `height` 的 `agl` 都是 4.500，heartbeat `state=ok`、`fps` 約 30 |
 | 2.24 | 錄檔用 `head -c` 剪掉尾巴，離線回放和 `--play` | 都印「最後一個輸入不完整」的警告，前面的照回放；不是錄檔的檔案（例如假 server 的 log）回報 `not a recording`、結束碼 1 |
 | 2.25 | `--record` 指到已經存在的檔案；離線回放和 `--play` 用 `camera.depth` 尺寸不同的設定檔（複製一份改寬高） | 前者印 `refusing to overwrite`、結束碼 1、原檔不變；後者印 `recording was made with camera.depth 160x120, the config has …`、結束碼 1 |
 | 2.26 | `--play` 播一份錄到錯亂表頭的錄檔（用 M2 03 的亂碼來源錄的，或手寫一個） | `--play` 印 `corrupt frame header … skipping until the recorded reconnect`，不把錯亂的位元組送上網（要看開發板怎麼處理錯亂表頭用離線回放） |
@@ -143,13 +143,13 @@
 
 | # | 步驟 | 通過 |
 | - | ---- | ---- |
-| 3.6 | 平地懸停 1.5／3／4／7.5／12／18／25 m，看 `height` | `agl` 接近 Gazebo 真值（記下誤差）；25 m `agl` = `null`；程式不當掉 |
-| 3.7 | 同上，各高度按「確認」（3、4 m 時 pitch 4°） | 1.5 m `too_low`；3 m（pitch 4°）`too_low`；4 m 合格；7.5 m `too_high`；12、18 m `too_high`；25 m `invalid_depth` |
+| 3.6 | 平地懸停 1.5／3.5／4.5／7.5／12／18／25 m，看 `height` | `agl` 接近 Gazebo 真值（記下誤差）；25 m `agl` = `null`；程式不當掉 |
+| 3.7 | 同上，各高度按「確認」（3.5、4.5 m 時 pitch 4°） | 1.5 m `too_low`；3.5 m（pitch 4°）`too_low`；4.5 m 合格；7.5 m `too_high`；12、18 m `too_high`；25 m `invalid_depth` |
 | 3.8 | 10 m 建築：屋頂中央、Z 離屋頂邊 0.25 m 和 0.45 m、地面離牆 0.25 m、遠處地面，各按「確認」 | 合格；`hole`；`hole`；`hole`；合格 |
-| 3.9 | 平地 4 m，1 m/s 等速飛行中按「確認」；停穩再按 | `moving`；合格 |
+| 3.9 | 平地 4.5 m，1 m/s 等速飛行中按「確認」；停穩再按 | `moving`；合格 |
 | 3.10 | 已知世界座標的地標，機頭朝北、東、南、西各推薦一次 | `north`、`east` 跟真值差 < 0.15 m |
 | 3.11 | 同一地標，1 m/s 飛過時推薦 | 跟機頭朝北懸停差 < 0.15 m |
-| 3.12 | `t_cam` 改成往右 0.15 m（相機模型也一起移），重做 3.10 | 同上；再投影回去落在同一個像素 |
+| 3.12 | 用相機有水平偏移的機型重做 3.10（demo 的 `x500_rescue_grip` 往前 0.15 m，所以 3.10 直接用它跑；原本寫往右 0.15 m，往右的情況單元測試有測） | 同上；再投影回去落在同一個像素 |
 | 3.13 | 確認判 `hole` 後重置 Gazebo，按「推薦」 | 不會回 `excluded` |
 | 3.14 | 暫停 Gazebo 10 秒再繼續 | 最慢約 1.5 秒後 heartbeat 變 `no_depth`；繼續後自動恢復，橋接程式只剩一條連線 |
 
@@ -176,7 +176,7 @@ server 也跑在 H1V1 上（2026-12-21）：5.7～5.10 要把 server 一起開�
 | 5.6 | 同一份錄檔，PC 和板子各回放一次，存下判斷結果 | 兩份結果一樣 |
 | 5.7 | 7.5 m 平地按「推薦」20 次，記每次耗時 | 都 ≤ 1 秒；超過 200 ms 就排優化 |
 | 5.8 | 看 `height` 的送出頻率 | ≥ 10 Hz |
-| 5.9 | 4 m 平地按「確認」20 次 | 約 1.5 秒內回 |
+| 5.9 | 4.5 m 平地按「確認」20 次 | 約 1.5 秒內回 |
 | 5.10 | 跑的時候看 `top` | 記下 CPU、記憶體（板子 Linux 只有 384 MB） |
 | 5.11 | 拔板子網路線 10 秒再插回 | 自動恢復；橋接程式只剩一條連線 |
 | 5.12 | 暫停 Gazebo 10 秒再繼續 | 同 3.14 |
@@ -209,3 +209,5 @@ server 也跑在 H1V1 上（2026-12-21）：5.7～5.10 要把 server 一起開�
 | 2026-12-09 | 5628dc4 | 2.1～2.32 全部（M2 09 驗收） | 通過 | Claude 在同一個 commit（`git status` 乾淨）、pc-debug＋sanitizer 一次跑完：`ctest --preset pc-debug` 全過（196 秒）後，用腳本開假 server、開發板、回放程式，指令從 stdin 送；2.27～2.32 用 tmux 的 bash 和 zsh。**2.1** 只開開發板：heartbeat 每 1.000 s 一則，`state=no_depth`、`timestamp=null`、`fps=0`，height 每秒約 20 則 `agl=null`。**2.2** 開回放程式：第一則 heartbeat 還是 `no_depth`（有幀、MAVLink 還沒到），下一則起 `state=ok fps=30～31`；height 每秒 30～31 則、`agl=3.000`。**2.3～2.5** `suggest` 的 ack 7 ms 後到、再 207 ms 收到 `drop_suggestion ok=true`（`forward_m=0.000 depth_m=7.500`）；`next` 第二點 `forward_m=-2.250`，離第一點 2.25 m（排除半徑 2.0）；3 m 的 `check` 0.34 s 後 `ok=true reason=null`。**2.6～2.11** 停 MAVLink 後推薦、確認都 `no_px4`；停深度 1 秒後推薦 `no_depth`，恢復後 heartbeat 回 `ok fps=30`；停 MAVLink 1.6 秒後推薦 `no_px4`，恢復後推薦 `ok=true`；`--mavlink-offset-ms 2000` 推薦 `no_px4`（heartbeat 也是）；相隔 0.15 秒兩次 `check`，兩個都有 ack、只有 request_id=1 有結果；`--fps 5` 的 `check` `no_depth`、heartbeat `fps=5`。**2.12** `drop`＋`check`（id 0 不送）、`delay 500`，0.3 秒後 `check`（id 1）：只收到 1 的結果，0 的 300 ms 重送晚 500 ms 到，只回了 ack、沒有 0 的結果。**2.13** `restart` 後 `check`（id 0）、`suggest`（id 1）都有結果，`request_session_id` 是新的；殺掉假 server 重開，開發板沒動、`check` id 0 有結果。**2.14** 殺掉開發板重開：heartbeat 新的 `session_id`、`seq` 從頭都收到，`check` id 1 有結果；回放程式印 `disconnected`、`connected`，`ss` 只有 1 條連線。**2.14a** 320x240 的回放程式：`cannot reach …` 和 `lost …: corrupt frame header: got 320x240 payload_size 153600, camera.depth is 160x120 payload_size 38400` 各一次，之後每秒重連不重印；**2.14b** `depth_host` 設 172.17.0.250：`connect timed out`、`No route to host` 各一次，32 秒沒洗版；**2.14c** 每次連上送不同的亂數表頭、或分兩次送錯的表頭（各 10 秒）：`lost … corrupt frame header` 只印一次；**2.14d** 換正常回放程式：`connected` 一次、heartbeat `ok fps=30`，停掉後 `closed by peer`、`cannot reach` 照印。**2.15～2.21** 各一次：`zone-2x2-invalid` `hole`（`hole:10`）、`zone-row-invalid` `hole`（跟 2.15 一樣是 `hole:10`，網路上分不出整排 4 格，用逐像素的單元測試分）、`zone-4-cells-invalid` 和 `zone-all-invalid` `invalid_depth`（`invalid_depth:10`）、`check-8ok-2hole` `ok=true`、`check-7ok-3hole` `ok=false hole`（`hole:3`）、`check-4ok-3hole-3slope` `ok=false hole`（`hole:3,slope:3`，平手取 hole）。**2.22** 錄 3 m 平地（推薦、確認各一次，rec.bin 12 MB），三支 Ctrl-C 都 exit 0；`--replay-offline` 兩次輸出相同（350 行），跟假 server 的 log 檔 `diff` 無差別。**2.23** `--play` 播 313 幀、1428 則 MAVLink，印 `recording finished`；播的期間 height 都是 `agl=3.000`（播之前、播完後是 `null`），heartbeat `ok fps=30～31`，播完回 `no_depth`。**2.24** 剪掉最後 1007 bytes：離線回放（349 行）和 `--play`（312 幀）都印「最後一個輸入不完整」警告；假 server 的 log 當錄檔兩種模式都 `not a recording (bad header)`、結束碼 1。**2.25** `--record` 指到已存在的檔案：`refusing to overwrite`、結束碼 1、原檔 bytes 不變；320x240 的設定檔兩種模式都印 `recording was made with camera.depth 160x120, the config has 320x240`、結束碼 1。**2.26** 用亂數表頭的來源錄一份（好幀、壞表頭、重連、好幀），`--play` 印 4 次 `corrupt frame header … skipping until the recorded reconnect`，TCP 客戶端收到 85 個好幀、表頭全部合法、沒有多餘的位元組，播完 exit 0。**2.27** 七種錯的命令列都印一行原因加用法、結束碼 2（`7.5` 是 `'7.5' is not an option`）；**2.28** 按 `d`、`m`、`x`、`d` 印 `depth stopped`、`MAVLink stopped`、`depth resumed`，`x` 不理、不回顯，Ctrl-C 後 `icanon`、`echo`；**2.29** 背景執行：`jobs` 是執行中、打的字進 shell、`fg` 後 `d` 有反應、結束後還原；**2.30** bash 和 zsh 的 Ctrl-Z、`bg`、`kill -TERM %1` 都結束（`jobs` 空或已完成），再打 `abc`、方向鍵左、`X` 得到 `abXc`；**2.31** `printf 'dmd\n' \|` 依序印三行，管線關了 2 秒後程式還在跑；**2.32** Ctrl-Z、`fg`、`d` 馬上印 `depth stopped`，結束後還原。已知限制照舊：收幀途中重啟 server（§12）這次沒測；`--record` 在 H1V1 上不開。這次是 Claude 一個人跑，沒有 QA 子代理獨立重跑；還沒給 server 組看（M2 09 的第 3 項） |
 | 2026-12-26 | 7c909ff＋M3 01 未 commit 的 `sim/` | M3 01 九宮格、3.2 | 通過 | Claude 跑（pc-release，PX4 `8fe762a`＋Jetty，`ogre2`，`x500_rescue`）：heartbeat `ok`、深度 10.0 Hz、`ATTITUDE` 99.9 Hz、`LOCAL_POSITION_NED` 30.0 Hz；`time_boot_ms` − Gazebo sim time −4～16 ms；`agl` 跟同一時刻的真值差，約 4 m 和 7.4 m 都在 1 mm 內（各 61 筆）；4 m 推薦、確認都 `ok=true`，7.5 m 推薦 `ok=true`、確認 `too_high`；錄檔離線回放跟假 server 的 log 完全相同 |
 | 2026-12-26 | 7c909ff＋M3 01 未 commit 的 `sim/` | M3 01 育樂街 D14 | 通過 | Claude 跑（同上，`tainan_quake_yule`，碰撞模型補過法向量）：從 H 巡航 30 m 飛到 D14、降到相機離地 4.5 m，確認 `ok=true`；heartbeat 65 次 `ok`、`fps` 都是 10；`agl` 跟真值差 1 mm 內（50 筆）；真值離 D14 平均 0.21 m；離線回放跟假 server 的 log 完全相同 |
+| 2026-12-26 | 8eef62e＋M3 02 未 commit 的修改 | 3.1、3.4、3.5（相機）、3.10～3.12 | 通過 | Claude 跑（pc-release，`rescue_lesson4`，`x500_rescue_grip` 掛箱子，相機離地 7.5 m，飛一趟；數字用 `sim/landmark_error.py` 算）。3.1 平地 7.5 m 和 4.5 m：中央和四個角的深度差不到 1 cm，沒有無效像素、沒有東西入鏡。3.4、3.10 機頭北、東、南、西各推薦 6 次：地標最大差 0.025 m，座標（扣掉 PX4 位置誤差）最大差 0.012 m。3.11 1 m/s 往北、往南各飛一趟（共推薦 22 次，9 次地標完整在畫面裡）：地標最大差 0.019 m、座標最大差 0.011 m。3.12 投影回去 48／48 同一個像素。PX4 位置誤差平均 0.024、最大 0.057 m（不列入）。故意弄錯時量得出來：`t_cam` 設回 0 座標平均差 0.152 m、yaw 差 10° 平均 0.200 m、時間差 200 ms 在移動中最大 0.159 m。4.5 m 確認 `ok=true`、7.5 m `too_high`。離線回放跟假 server 的 log 完全相同 |
+| 2026-12-26 | 8eef62e＋M3 02 未 commit 的修改 | 2.2～2.5、2.15～2.21（回放場景改 4.5 m） | 通過 | Claude 跑（pc-debug＋sanitizer），九個場景各一次，結果都照上面的表 |

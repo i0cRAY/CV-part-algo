@@ -70,7 +70,8 @@ TEST_CASE("shipped config matches spec section 11") {
     CHECK(c.timing.tcp_connect_timeout_ms == 1000);
     CHECK(c.camera.near_m == 0.2);
     CHECK(c.camera.far_m == 20.0);
-    CHECK(c.camera.t_cam == std::array<double, 3>{0, 0, 0});
+    // x500_rescue_grip 的相機在 base_link 的 FLU (0.15, 0, −0.15)，換成 FRD y、z 變號（G2b、M3 02）
+    CHECK(c.camera.t_cam == std::array<double, 3>{0.15, 0, 0.15});
     // 14540 是 server 在用（§4），開發板在 PC 上收 14541
     CHECK(c.network.mavlink_port == 14541);
     // 回放程式送 MAVLink、假 server 送請求的目的地（M2 04 使用者決定 O1）

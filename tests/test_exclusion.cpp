@@ -21,7 +21,6 @@ using synthetic::Scene;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 constexpr double kDegree = 3.14159265358979323846 / 180.0;
 constexpr std::uint32_t kFiveMinutesMs = 5 * 60 * 1000;
 
@@ -108,7 +107,7 @@ double apart(const DropPoint& a, const DropPoint& b) { return std::hypot(a.north
 }  // namespace
 
 TEST_CASE("exclusion: another one on flat ground 7.5 m below is at least 2 m from the first") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(7.5), 1000);
     const DropSuggestion first = flight.suggest();
@@ -130,7 +129,7 @@ TEST_CASE("exclusion: another one on flat ground 7.5 m below is at least 2 m fro
 
 // 「換一個」加入的時間是最後已知的 sim time（這裡是 PX4 的 2100 ms），5 分鐘後移除
 TEST_CASE("exclusion: the first point can be suggested again 5 minutes later") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(7.5), 1000);
     const DropSuggestion first = flight.suggest();
@@ -162,7 +161,7 @@ Pose tilted(double height_m) {
 
 // Q8：「換一個」被拒絕也算排除，操作員已經說不要那一點
 TEST_CASE("exclusion: another one refused while tilted still excludes the point") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(7.5), 1000);
     const DropSuggestion first = flight.suggest();
@@ -176,7 +175,7 @@ TEST_CASE("exclusion: another one refused while tilted still excludes the point"
 }
 
 TEST_CASE("exclusion: a failed suggestion in between keeps the last suggested point") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(7.5), 1000);
     const DropSuggestion first = flight.suggest();
@@ -190,7 +189,7 @@ TEST_CASE("exclusion: a failed suggestion in between keeps the last suggested po
 }
 
 TEST_CASE("exclusion: another one before any point was suggested searches as usual") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     SUBCASE("nothing suggested yet") {}
     SUBCASE("only a failed suggestion") {
@@ -207,7 +206,7 @@ TEST_CASE("exclusion: another one before any point was suggested searches as usu
 
 // 排除後清掉上一次推薦的點：再按「換一個」不會重新加入它、延長它的期限
 TEST_CASE("exclusion: the last suggested point is forgotten once it is excluded") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(7.5), 1000);
     const DropSuggestion first = flight.suggest();
@@ -256,7 +255,7 @@ void check_excluded_within_2m(const Config& config, const DropSuggestion& result
 
 // §7：drop_check 判 slope、hole、rough 時把 Z 中心（機身正下方）加入排除清單
 TEST_CASE("exclusion: a check that finds a hole, slope or rough avoids 2 m around it") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     std::string reason;
     SUBCASE("hole") {
@@ -284,7 +283,7 @@ TEST_CASE("exclusion: a check that finds a hole, slope or rough avoids 2 m aroun
 
 // 跟飛行狀態有關的原因不排除：換高度或穩住後可能就合格
 TEST_CASE("exclusion: a check that fails for other reasons does not avoid the place") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Pose pose = hover(3.0);
     double vx = 0.0;
     std::string reason;
@@ -319,7 +318,7 @@ TEST_CASE("exclusion: a check that fails for other reasons does not avoid the pl
 
 // 確認加入的時間是最後一幀的 sim time（1900 ms），不是之後才到的 PX4（2000 ms）
 TEST_CASE("exclusion: a place found to be a hole can be suggested again 5 minutes after the last frame") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.pits.push_back({{0.5, 1.0, 0.0, 0.5}, 0.5});
     Flight flight(config);
@@ -340,7 +339,7 @@ TEST_CASE("exclusion: a place found to be a hole can be suggested again 5 minute
 
 // 清單存世界座標：機身移動、轉向後，排除的仍是同一個地方
 TEST_CASE("exclusion: after moving and turning 90 degrees the same place in the world is excluded") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Pose before = hover(7.5);
     before.north_m = 3.0;
     before.east_m = -2.0;
@@ -386,7 +385,7 @@ TEST_CASE("exclusion: after moving and turning 90 degrees the same place in the 
 // 4 m 高時看得到前後 ±4·tan 23.41° = ±1.73 m、左右 ±4·tan 30° = ±2.31 m，搜尋位置（Z＋外圈 ±1.25 m 都看得到）
 // 只在前後 ±0.5 m、左右 ±1.25 m 內。平地上第一次推薦在正下方，所有位置都在它的 2 m 內（最遠 1.35 m）
 TEST_CASE("exclusion: when every place is excluded the reason is excluded, counted in counts") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(4.0), 1000);
     REQUIRE(flight.suggest().ok);
@@ -405,7 +404,7 @@ TEST_CASE("exclusion: when every place is excluded the reason is excluded, count
 
 // 最後已知的 sim time 是姿態、位置、深度幀裡最新的：哪一個跑在前面都算
 TEST_CASE("exclusion: the last known sim time comes from whichever source is ahead") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Flight flight(config);
     flight.look({}, hover(7.5), 1000);
     const DropSuggestion first = flight.suggest();
@@ -440,7 +439,7 @@ TEST_CASE("exclusion: the last known sim time comes from whichever source is ahe
 
 // §8.3 的順序：太遠先判 too_high，才看排除清單
 TEST_CASE("exclusion: an excluded place that is too far is too_high") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.pits.push_back({{0.5, 1.0, 0.0, 0.5}, 0.5});
     Flight flight(config);
@@ -455,7 +454,7 @@ TEST_CASE("exclusion: an excluded place that is too far is too_high") {
 
 // §8.3 的順序：被排除的位置不再跑 evaluate，坑旁邊的位置也算 excluded
 TEST_CASE("exclusion: excluded places near the hole are excluded, not terrain") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.pits.push_back({{0.5, 1.0, 0.0, 0.5}, 0.5});
     Flight flight(config);

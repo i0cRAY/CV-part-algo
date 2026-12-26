@@ -20,7 +20,6 @@ using synthetic::Scene;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 constexpr double kDegree = 3.14159265358979323846 / 180.0;
 
 Now at(int ms) { return Now{} + std::chrono::milliseconds(ms); }
@@ -46,7 +45,7 @@ std::optional<double> agl_of(const Config& config, const Scene& scene, const Pos
 }  // namespace
 
 TEST_CASE("height: agl over flat level ground is the true height") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     for (const double height : {1.5, 3.0, 7.5, 12.0, 18.0}) {
         CAPTURE(height);
         const std::optional<double> agl = agl_of(config, {}, hover(height));
@@ -56,7 +55,7 @@ TEST_CASE("height: agl over flat level ground is the true height") {
 }
 
 TEST_CASE("height: agl is empty when the ground is beyond the camera's range") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     CHECK_FALSE(agl_of(config, {}, hover(25.0)).has_value());
 }
 
@@ -64,7 +63,7 @@ TEST_CASE("height: agl is empty when the ground is beyond the camera's range") {
 // x、y 都在 0～0.25 m 的那一格（像素中心離格線至少 1.5 cm）。無效像素不能當成深度 0
 // 的點：那些點會落在原點，也就是這一格
 TEST_CASE("height: agl needs at least half of Z's cells to have a valid point") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     synthetic::Options options;
     options.invalid = {{0, 0, 80, 120}};
     const std::optional<double> half = agl_of(config, {}, hover(4.9), options);
@@ -77,7 +76,7 @@ TEST_CASE("height: agl needs at least half of Z's cells to have a valid point") 
 
 // 前半個 Z 在 1 m 高的台上，離地 4.9 m（像素見上面）：8 格 h = −3.9、8 格 h = −4.9
 TEST_CASE("height: an even number of cells takes the mean of the middle two") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.blocks = {{{0.0, 10.0, -10.0, 10.0}, 1.0}};
     const std::optional<double> agl = agl_of(config, scene, hover(4.9));
@@ -87,7 +86,7 @@ TEST_CASE("height: an even number of cells takes the mean of the middle two") {
 
 // 同一個台，地面那邊少一格（u 80～86、v 60～66 是 x −0.25～0、y 0～0.25 m）：8 格 −3.9、7 格 −4.9
 TEST_CASE("height: an odd number of cells takes the middle one") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.blocks = {{{0.0, 10.0, -10.0, 10.0}, 1.0}};
     synthetic::Options options;
@@ -100,7 +99,7 @@ TEST_CASE("height: an odd number of cells takes the middle one") {
 // Z 在兩個 1 m 高的台中間 1.2 m 寬的地面上。7.5 m 高傾斜 5° 時，點的水平位置要是沒有補償，
 // 會差約 1.3 m，台上的點就落進 Z
 TEST_CASE("height: tilt is compensated in where the points land") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Pose pose = hover(7.5);
     Scene scene;
     SUBCASE("pitch") {
@@ -119,7 +118,7 @@ TEST_CASE("height: tilt is compensated in where the points land") {
 }
 
 TEST_CASE("height: agl is the vertical distance when the drone tilts up to 6 degrees") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     for (const double height : {3.0, 7.5}) {
         for (const auto& [roll, pitch] : {std::pair{6.0, 0.0}, {0.0, 6.0}, {-6.0, -6.0}, {4.0, -6.0}}) {
             CAPTURE(height);
@@ -137,7 +136,7 @@ TEST_CASE("height: agl is the vertical distance when the drone tilts up to 6 deg
 
 // 相機正下方是 1 m 深的坑，機身中心正下方的 Z 是平地。agl 從相機量起（§5）
 TEST_CASE("height: agl is measured below the body centre when t_cam is offset") {
-    Config config = load_config(kConfigPath);
+    Config config = test_support::centred_camera_config();
     SUBCASE("forward") {
         config.camera.t_cam = {1.0, 0.0, 0.0};
         Scene scene;
@@ -173,7 +172,7 @@ TEST_CASE("height: agl is measured below the body centre when t_cam is offset") 
 }
 
 TEST_CASE("height: over a roof or a pit bottom agl is the distance to the ground below") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     SUBCASE("7.5 m above a 10 m roof") {
         Scene scene;
         scene.blocks = {{{-10.0, 10.0, -10.0, 10.0}, 10.0}};
@@ -191,7 +190,7 @@ TEST_CASE("height: over a roof or a pit bottom agl is the distance to the ground
 }
 
 TEST_CASE("height: a frame whose size does not match camera.depth is rejected") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     DecisionCore core(config);
     core.on_attitude({0, 0.0, 0.0, 0.0}, at(0));
     core.on_position({0, 0.0, 0.0, -3.0, 0.0, 0.0}, at(0));
@@ -209,7 +208,7 @@ TEST_CASE("height: a frame whose size does not match camera.depth is rejected") 
 }
 
 TEST_CASE("height: data state before depth or PX4 has arrived") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     DecisionCore core(config);
     SUBCASE("nothing yet: no_depth") {}
     SUBCASE("only PX4: no_depth") {
@@ -223,7 +222,7 @@ TEST_CASE("height: data state before depth or PX4 has arrived") {
 }
 
 TEST_CASE("height: a frame without attitude or position reports no_px4") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const DepthFrame frame = frame_of(config, {}, hover(3.0), 0);
     DecisionCore core(config);
     SUBCASE("neither") {}
@@ -247,7 +246,7 @@ TEST_CASE("height: a frame without attitude or position reports no_px4") {
 }
 
 TEST_CASE("height: a tick with depth and PX4 present returns nothing") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     DecisionCore core(config);
     core.on_attitude({0, 0.0, 0.0, 0.0}, at(0));
     core.on_position({0, 0.0, 0.0, -3.0, 0.0, 0.0}, at(0));
@@ -277,7 +276,7 @@ Position position_at(std::uint32_t ms) { return {ms, 0.0, 0.0, -7.5, 0.0, 0.0}; 
 }  // namespace
 
 TEST_CASE("height: attitude is interpolated to the frame's sim time") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     DecisionCore core(config);
     SUBCASE("in order") {
         core.on_attitude(attitude_at(1000, -12.0, 12.0), at(0));
@@ -301,7 +300,7 @@ TEST_CASE("height: attitude is interpolated to the frame's sim time") {
 }
 
 TEST_CASE("height: a frame at the same time as the later PX4 sample uses it") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     DecisionCore core(config);
     core.on_attitude(attitude_at(1000, -5.0, -5.0), at(0));
     core.on_attitude(attitude_at(1100, 5.0, 5.0), at(1));
@@ -317,7 +316,7 @@ TEST_CASE("height: a frame at the same time as the later PX4 sample uses it") {
 }
 
 TEST_CASE("height: a frame newer than the last attitude or position gives no height yet") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     DecisionCore core(config);
     core.on_attitude(attitude_at(1000, 0.0, 0.0), at(0));
     core.on_position(position_at(1000), at(1));
@@ -328,7 +327,7 @@ TEST_CASE("height: a frame newer than the last attitude or position gives no hei
 
 // 每 100 ms 一筆。最新的是 1200 ms 的那一路只留 200 ms 以後的，1100 ms 的留 100 ms 以後的
 TEST_CASE("height: PX4 samples are kept for 1 second") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     DecisionCore core(config);
     const auto send = [&core](std::uint32_t last_attitude_ms, std::uint32_t last_position_ms) {
         for (std::uint32_t ms = 0; ms <= 1200; ms += 100) {
@@ -368,7 +367,7 @@ TEST_CASE("height: PX4 samples are kept for 1 second") {
 
 // roll 或 pitch 超過 ±(π + 1e-6)（含 NaN、inf）的那一筆不收：同一時間的幀改用前後兩筆內插
 TEST_CASE("height: an attitude with roll or pitch outside +-pi or not finite is ignored") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     DecisionCore core(config);
     core.on_attitude(attitude_at(1000, 0.0, 0.0), at(0));
     core.on_attitude(attitude_at(1100, 0.0, 0.0), at(1));
@@ -392,7 +391,7 @@ TEST_CASE("height: an attitude with roll or pitch outside +-pi or not finite is 
 
 // MAVLink ATTITUDE 是 float：最接近 π 的 float 比 double 的 π 大一點，仍然是合法的角度
 TEST_CASE("height: an attitude at +-pi in float is kept") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     DecisionCore core(config);
     const double float_pi = static_cast<double>(static_cast<float>(3.14159265358979323846));
     REQUIRE(float_pi > 3.14159265358979323846);

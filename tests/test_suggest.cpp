@@ -24,7 +24,6 @@ using synthetic::Scene;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 constexpr double kDegree = 3.14159265358979323846 / 180.0;
 
 Now at(int ms) { return Now{} + std::chrono::milliseconds(ms); }
@@ -56,7 +55,7 @@ Suggested suggest(const Config& config, const Scene& scene, const Pose& pose, co
 }  // namespace
 
 TEST_CASE("suggest: flat level ground 7.5 m below suggests the point right below") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const DropSuggestion result = suggest(config, {}, hover(7.5)).suggestion;
     CHECK(result.ok);
     CHECK(result.frame_timestamp == std::optional<std::uint64_t>(500));
@@ -86,7 +85,7 @@ void check_not_found(const DropSuggestion& result) {
 
 // §8.2：前置檢查不成立時沒有搜尋，counts 全部是 0
 TEST_CASE("suggest: tilted more than the limit is tilted, and agl still has a value") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Pose pose = hover(7.5);
     pose.roll = 6.0 * kDegree;
     const Suggested result = suggest(config, {}, pose);
@@ -99,7 +98,7 @@ TEST_CASE("suggest: tilted more than the limit is tilted, and agl still has a va
 }
 
 TEST_CASE("suggest: too low to fit Z and the ring in view is too_low") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     // vfov 約 46.8°：2·h·tan(vfov/2) < Zw + 2r = 2.5 m 時 h < 2.5 / (2·tan 23.41°) ≈ 2.887 m
     SUBCASE("2.8 m is too_low") {
         const DropSuggestion result = suggest(config, {}, hover(2.8)).suggestion;
@@ -111,7 +110,7 @@ TEST_CASE("suggest: too low to fit Z and the ring in view is too_low") {
 }
 
 TEST_CASE("suggest: ground farther than the maximum distance") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     for (const double height : {12.0, 18.0}) {
         CAPTURE(height);
         const Suggested result = suggest(config, {}, hover(height));
@@ -127,7 +126,7 @@ TEST_CASE("suggest: ground farther than the maximum distance") {
 
 // 25 m 超過 far_m，整幀都是無效像素：所有位置都被跳過，四個原因都是 0 時回 invalid_depth（§8.6）
 TEST_CASE("suggest: ground beyond the camera's range is invalid_depth with no agl") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const Suggested result = suggest(config, {}, hover(25.0));
     CHECK(name(result.suggestion.reason) == "invalid_depth");
     check_not_found(result.suggestion);
@@ -137,7 +136,7 @@ TEST_CASE("suggest: ground beyond the camera's range is invalid_depth with no ag
 }
 
 TEST_CASE("suggest: without depth or PX4 data") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const std::vector<std::uint16_t> flat = synthetic::synthesize_depth({}, config.camera, hover(7.5));
     DecisionCore core(config);
     std::string expected;
@@ -164,7 +163,7 @@ TEST_CASE("suggest: without depth or PX4 data") {
 
 // Q2：誤擋只算外圈外面一格也都有點的位置
 TEST_CASE("suggest: flat ground 7.5 m below blocks 5% or fewer of the fully seen places") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     for (const double roll_deg : {0.0, 3.0, 4.9}) {
         for (const double noise : {0.0, 0.02}) {
             CAPTURE(roll_deg);
@@ -315,7 +314,7 @@ std::set<std::pair<int, int>> places_of(const DropSuggestion& result) {
 
 // 半個像素、t_cam、傾斜算錯，搜尋到的位置集合都會變（M1 spec 的 Testing Decisions）
 TEST_CASE("suggest: the searched places are where Z and the ring are fully in view") {
-    const Config base = load_config(kConfigPath);
+    const Config base = test_support::centred_camera_config();
     Config config = base;
     Pose pose = hover(7.4);
     double margin = 0.005;
@@ -362,7 +361,7 @@ TEST_CASE("suggest: the searched places are where Z and the ring are fully in vi
 
 // 差半個像素時，7.4 m 高左右會差一排
 TEST_CASE("suggest: level with the camera at the centre, the searched places are symmetric") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const std::set<std::pair<int, int>> found = places_of(suggest(config, {}, hover(7.4)).suggestion);
     REQUIRE_FALSE(found.empty());
     for (const auto& [f, r] : found) {
@@ -395,7 +394,7 @@ Scene cross_below(double north, double east) {
 
 // north、east = 無人機 NE + Rz(yaw)·(forward, right)；down = 地面的 NED 高度（§8.5）
 TEST_CASE("suggest: world coordinates follow the heading") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Pose pose = hover(7.5);
     pose.north_m = 30.0;
     pose.east_m = -12.0;
@@ -431,7 +430,7 @@ TEST_CASE("suggest: world coordinates follow the heading") {
 
 // down_m = 無人機 down + o.z + depth_m：相機低於機身中心、傾斜時 o.z 也算進去，結果仍是地面高度
 TEST_CASE("suggest: down is the ground's NED height with the camera offset and tilt") {
-    Config config = load_config(kConfigPath);
+    Config config = test_support::centred_camera_config();
     config.camera.t_cam = {0.2, 0.1, 0.15};
     Pose pose = hover(7.5);
     pose.roll = 3.0 * kDegree;
@@ -451,9 +450,31 @@ TEST_CASE("suggest: down is the ground's NED height with the camera offset and t
     }
 }
 
+// 預設設定檔的相機在機身中心前方、下方各 0.15 m（G2b）。平地、水平時推薦機身中心正下方，不是相機正下方：
+// 位置就是無人機的 north、east，機頭朝哪都一樣（§8.5）；這一點在相機後方 0.15 m，所以在畫面中心下面
+// 554.2563 · 0.15 / 7.5 ≈ 11.09 個像素：v = 240 + 11.09，捨去是 251
+TEST_CASE("suggest: with the shipped camera offset the point is below the body centre at any heading") {
+    const Config config = load_config("config/dev_board.json");
+    for (const double yaw_deg : {0.0, 90.0, 180.0, -90.0}) {
+        CAPTURE(yaw_deg);
+        Pose pose = hover(7.65);
+        pose.north_m = 30.0;
+        pose.east_m = -12.0;
+        pose.yaw = yaw_deg * kDegree;
+        const DropSuggestion result = suggest(config, {}, pose).suggestion;
+        REQUIRE(result.ok);
+        CHECK(result.point->north_m == doctest::Approx(30.0));
+        CHECK(result.point->east_m == doctest::Approx(-12.0));
+        CHECK(std::abs(result.point->down_m) < 0.005);
+        CHECK(std::abs(result.point->depth_m - 7.5) < 0.005);
+        CHECK(result.point->pixel_u == 320);
+        CHECK(result.point->pixel_v == 251);
+    }
+}
+
 // yaw 走最短角度（§5 第 2 步）。直接內插會算成朝北（0°）或朝東（85°）
 TEST_CASE("suggest: yaw is interpolated the short way round") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     double yaw_before = 0, yaw_after = 0, expected_yaw = 0;
     std::uint32_t frame_time = 0;
     SUBCASE("179 to -179 degrees, half way is 180") {
@@ -491,7 +512,7 @@ TEST_CASE("suggest: yaw is interpolated the short way round") {
 
 // north、east、down 也內插到幀時間
 TEST_CASE("suggest: the drone's position is interpolated to the frame time") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const Pose pose = hover(7.5);
     DecisionCore core(config);
     core.on_attitude({0, 0.0, 0.0, 0.0}, at(0));
@@ -517,7 +538,7 @@ TEST_CASE("suggest: the drone's position is interpolated to the frame time") {
 // RGB 像素 (pixel_u, pixel_v) 中心的射線打到地面的位置，跟 Z 中心差不到一個像素的寬度（7.5 m 高約 2.2 cm）；
 // u、v 無條件捨去：Z 中心投影回去的連續座標落在那個像素裡
 TEST_CASE("suggest: the ray through the suggested pixel hits the ground at the centre of Z") {
-    Config config = load_config(kConfigPath);
+    Config config = test_support::centred_camera_config();
     Pose pose = hover(7.5);
     SUBCASE("level") {}
     SUBCASE("roll 3, pitch 3 degrees, camera 0.15 m right and 0.1 m forward") {
@@ -597,7 +618,7 @@ Best best_of(const DropSuggestion& result, int rings) {
 }  // namespace
 
 TEST_CASE("suggest: a 2 x 2 x 1 m pit right below picks the nearest place with a full margin") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const int rings = config.suggest.neighbor_rings;
     const DropSuggestion result = suggest(config, pit_below(0.0, 0.0), hover(7.5)).suggestion;
     REQUIRE(result.ok);
@@ -616,7 +637,7 @@ TEST_CASE("suggest: a 2 x 2 x 1 m pit right below picks the nearest place with a
 
 // 寬 2.75 m 放不下 Zw + 2r + 2k·s = 3 m：有合格的位置，但沒有 margin 滿分的
 TEST_CASE("suggest: a 2.75 m wide roof picks the largest margin, then the nearest") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const int rings = config.suggest.neighbor_rings;
     Scene roof;
     roof.blocks.push_back({{-30.0, 30.0, 0.125, 2.875}, 10.0});
@@ -639,7 +660,7 @@ TEST_CASE("suggest: a 2.75 m wide roof picks the largest margin, then the neares
 
 // 每 1.5 m 一個 0.5 × 0.5 × 1 m 的坑，任何 Z＋外圈都會碰到
 TEST_CASE("suggest: pits everywhere is terrain, with counts matching the diagnostics") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene scene;
     for (int i = -12; i <= 12; ++i) {
         for (int j = -12; j <= 12; ++j) {
@@ -660,7 +681,7 @@ TEST_CASE("suggest: pits everywhere is terrain, with counts matching the diagnos
 
 // 正下方量不到（水面、深坑）時照常搜尋（§8.2）
 TEST_CASE("suggest: pixels set to 0 right below still find a point, without height_diff") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const Intrinsics& k = config.camera.depth;
     // 7.5 m 高，降採樣像素約 8.9 cm：中央 24 × 24 像素約 2.1 m 見方，蓋住 Z
     synthetic::Options options;
@@ -683,7 +704,7 @@ TEST_CASE("suggest: pixels set to 0 right below still find a point, without heig
 }
 
 TEST_CASE("suggest: the same data gives the same result twice") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Pose pose = hover(7.5);
     pose.roll = 2.0 * kDegree;
     synthetic::Options options;
@@ -713,7 +734,7 @@ TEST_CASE("suggest: the same data gives the same result twice") {
 
 // yaw 超過 ±(π + 1e-6)（含 NaN、inf）的姿態整筆不收，float 的 ±π 要收（03 的 Comments）
 TEST_CASE("suggest: an attitude with yaw outside +-pi or not finite is ignored") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const Pose pose = hover(7.5);
     const std::vector<std::uint16_t> flat = synthetic::synthesize_depth({}, config.camera, pose);
     DecisionCore core(config);
@@ -732,7 +753,7 @@ TEST_CASE("suggest: an attitude with yaw outside +-pi or not finite is ignored")
 }
 
 TEST_CASE("suggest: an attitude with yaw at +-pi in float is kept") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const auto float_pi = static_cast<double>(static_cast<float>(3.14159265358979323846));
     const double yaw = GENERATE(float_pi, -float_pi);
     Pose pose = hover(7.5);
@@ -743,7 +764,7 @@ TEST_CASE("suggest: an attitude with yaw at +-pi in float is kept") {
 
 // north、east、down 不是有限值的位置整筆不收（05 已經檢查 vx、vy）
 TEST_CASE("suggest: a position whose north, east or down is not finite is ignored") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     const std::vector<std::uint16_t> flat = synthetic::synthesize_depth({}, config.camera, hover(7.5));
     DecisionCore core(config);
     core.on_attitude({0, 0.0, 0.0, 0.0}, at(0));
@@ -762,7 +783,7 @@ TEST_CASE("suggest: a position whose north, east or down is not finite is ignore
 // 斜面上基準面是斜的，每個位置的 LOW、HIGH 要用那個位置的細格中心算。
 // 離地 6.5 m：再高的話斜面低的那一邊超過 8 m，會是 too_high
 TEST_CASE("suggest: sloped ground 9 degrees blocks 5% or fewer of the fully seen places") {
-    const Config config = load_config(kConfigPath);
+    const Config config = test_support::centred_camera_config();
     Scene slope;
     SUBCASE("rising to the north") { slope.rise_per_north = std::tan(9.0 * kDegree); }
     SUBCASE("rising to the east") { slope.rise_per_east = std::tan(9.0 * kDegree); }
@@ -784,7 +805,7 @@ TEST_CASE("suggest: sloped ground 9 degrees blocks 5% or fewer of the fully seen
 
 // 設定檔允許很大的傾角時，無效像素的射線幾乎水平、落點非常遠：細格只涵蓋水平 2·far_m 以內
 TEST_CASE("suggest: a steep tilt allowed by the config still answers") {
-    Config config = load_config(kConfigPath);
+    Config config = test_support::centred_camera_config();
     config.limits.max_tilt_deg = 60.0;
     Pose pose = hover(3.0);
     pose.roll = 50.0 * kDegree;

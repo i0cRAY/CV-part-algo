@@ -20,7 +20,6 @@ using namespace test_support;
 
 namespace {
 
-constexpr const char* kConfigPath = "config/dev_board.json";
 constexpr std::uint32_t kSessionId = 0x12345678;
 
 Now at(std::int64_t ms) { return Now{} + std::chrono::milliseconds(ms); }
@@ -28,7 +27,7 @@ Now at(std::int64_t ms) { return Now{} + std::chrono::milliseconds(ms); }
 }  // namespace
 
 TEST_CASE("沒有資料時 heartbeat 是 no_depth、timestamp 沒有值、fps 0（manual-tests 2.1）") {
-    link::BoardLink board(load_config(kConfigPath), kSessionId);
+    link::BoardLink board(test_support::centred_camera_config(), kSessionId);
 
     const std::vector<link::Datagram> sent = heartbeats(board.on_tick(at(0)));
 
@@ -60,7 +59,7 @@ std::vector<link::Datagram> run(link::BoardLink& board, std::int64_t from_ms, st
 }  // namespace
 
 TEST_CASE("heartbeat 1 Hz：上一則之後 1000 ms 才送下一則（§9.2）") {
-    link::BoardLink board(load_config(kConfigPath), kSessionId);
+    link::BoardLink board(test_support::centred_camera_config(), kSessionId);
 
     CHECK(run(board, 0, 999, 1).size() == 1);
     CHECK(run(board, 1000, 1000, 1).size() == 1);
@@ -69,7 +68,7 @@ TEST_CASE("heartbeat 1 Hz：上一則之後 1000 ms 才送下一則（§9.2）")
 }
 
 TEST_CASE("時間前進晚到時，heartbeat 照原本的時間表送，不會越來越晚（§9.2 1 Hz）") {
-    link::BoardLink board(load_config(kConfigPath), kSessionId);
+    link::BoardLink board(test_support::centred_camera_config(), kSessionId);
 
     CHECK(heartbeats(board.on_tick(at(0))).size() == 1);
     CHECK(heartbeats(board.on_tick(at(1001))).size() == 1);
@@ -78,7 +77,7 @@ TEST_CASE("時間前進晚到時，heartbeat 照原本的時間表送，不會�
 }
 
 TEST_CASE("時間前進中斷很久之後只送一則 heartbeat，1 秒後才送下一則") {
-    link::BoardLink board(load_config(kConfigPath), kSessionId);
+    link::BoardLink board(test_support::centred_camera_config(), kSessionId);
 
     CHECK(heartbeats(board.on_tick(at(0))).size() == 1);
     CHECK(heartbeats(board.on_tick(at(3500))).size() == 1);
@@ -88,7 +87,7 @@ TEST_CASE("時間前進中斷很久之後只送一則 heartbeat，1 秒後才送
 }
 
 TEST_CASE("中斷剛好一個週期以上時也從現在重排：落在排定時間上的那一則之後不會馬上再送") {
-    link::BoardLink board(load_config(kConfigPath), kSessionId);
+    link::BoardLink board(test_support::centred_camera_config(), kSessionId);
 
     CHECK(heartbeats(board.on_tick(at(0))).size() == 1);
     CHECK(heartbeats(board.on_tick(at(2000))).size() == 1);  // 排定 1000，往後排是 2000，剛好等於現在
@@ -97,7 +96,7 @@ TEST_CASE("中斷剛好一個週期以上時也從現在重排：落在排定時
 }
 
 TEST_CASE("每則送出的訊息 seq 都比上一則多 1，heartbeat 和 height 共用（§9.1 每個發送端各自遞增）") {
-    link::BoardLink board(load_config(kConfigPath), kSessionId);
+    link::BoardLink board(test_support::centred_camera_config(), kSessionId);
 
     // 沒有資料：每次時間前進都送一則沒有值的 height（M2 04），第 0、1000、2000 ms 再各加一則 heartbeat
     std::vector<link::Datagram> sent;
@@ -121,7 +120,7 @@ TEST_CASE("每則送出的訊息 seq 都比上一則多 1，heartbeat 和 height
 }
 
 TEST_CASE("heartbeat 的位元組照暫定編碼表：21 bytes、little-endian（M2 spec「暫定編碼」）") {
-    link::BoardLink board(load_config(kConfigPath), kSessionId);
+    link::BoardLink board(test_support::centred_camera_config(), kSessionId);
 
     const std::vector<link::Datagram> sent = heartbeats(board.on_tick(at(0)));
 
