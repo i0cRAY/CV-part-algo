@@ -1,6 +1,7 @@
 # 03: 平地各高度的離地高度和確認，加上移動中確認
 
 Status: ready-for-agent
+Closed: 2026-12-26
 Category: enhancement
 
 **為什麼：** 高度、`too_low`／`too_high`、`moving` 只用合成深度測過（M1）。這張用真的 PX4＋Gazebo 複驗，對應 manual-tests 3.6、3.7、3.9。
@@ -31,7 +32,7 @@ Category: enhancement
 
 - [x] 每一項都錄檔，離線回放的結果跟假 server 的 log 相同
 - [x] 結果寫進 manual-tests 的紀錄表，roadmap 打勾；不符時記下原因，不改門檻、不自己加規則（B-2）
-- [ ] 「手動測試」的步驟實際跑過、指令正確；使用者自己跑過，或說不用，才關這張
+- [x] 「手動測試」的步驟實際跑過、指令正確；使用者自己跑過，或說不用，才關這張
 
 ## 手動測試（使用者自己跑）
 
@@ -113,3 +114,7 @@ cmake --preset pc-release && cmake --build --preset pc-release
 Merged in https://github.com/i0cRAY/dev_board/pull/28.
 
 剩「手動測試」：使用者自己跑過，或說不用，才關這張。
+
+### 2026-12-26：關閉
+
+使用者說不用自己跑手動測試，直接關。指令 Claude 和獨立 QA 都跑過。
