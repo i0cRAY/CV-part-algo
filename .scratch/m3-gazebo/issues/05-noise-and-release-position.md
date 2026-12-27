@@ -87,3 +87,9 @@ docker exec rescue-px4 gz topic -t /payload/release -m gz.msgs.Empty -p 'unused:
 - 箱子已經放掉後再跑 `measure.py --release`，原本會說「箱子沒有離開機身」，或在上升時編出假的釋放結果。改成說箱子已經不在機身上，計算抽到 `sim/box.py`，加上測試 `sim/box_test.py`。
 - `--release` 不再印落地時移動多少（這張不量落地偏移）；沒加 `--truth-only` 時，箱子和其他數字改成量同一段時間。
 - `sim/start.sh` 的機型名稱打錯時，原本會照樣開起來卻沒有無人機，改成直接報錯。
+
+### 2026-12-27：合併，還沒關
+
+Merged in https://github.com/i0cRAY/dev_board/pull/30.
+
+剩「手動測試」：使用者自己跑過，或說不用，才關這張。
