@@ -7,6 +7,8 @@ trap 'kill $(jobs -p) 2>/dev/null' EXIT
 trap exit INT TERM
 
 cd /opt/px4
+model="${PX4_SIM_MODEL#gz_}"  # 找不到機型時 PX4 照樣開機，只是沒有無人機，所以先檢查
+[ -f "Tools/simulation/gz/models/$model/model.sdf" ] || { echo "找不到機型 $model" >&2; exit 1; }
 "$bin/px4" -d &
 px4=$!
 # 開機腳本跑到最後才開 logger，等它起來再下指令。PX4 還沒準備好時 px4-* 指令會一直等，所以加 timeout
