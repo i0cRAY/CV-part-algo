@@ -52,7 +52,7 @@ Blocked by: 05
    build/pc-release/dev_board ~/rescue-recordings/flat/dev_board.json
    ```
 
-3. 播錄檔。假 server 的 `last agl` 降到 4.5 左右、不再變了（開播約 18 秒後），在假 server 打 `check`，要看到 `ok=true`：
+3. 播錄檔。假 server 的 `last agl` 降到 4.5 左右、不再變了（開播約 20 秒後），在假 server 打 `check`，要看到 `ok=true`：
 
    ```bash
    build/pc-release/replay ~/rescue-recordings/flat/dev_board.json --play ~/rescue-recordings/flat/rec.bin
@@ -84,3 +84,4 @@ Blocked by: 05
 - 九宮格刻意選車子旁邊，確認是 `hole`；平地和育樂街 D14 合格。育樂街的 FPS 沒有掉，也是 10。
 - 錄的步驟寫成 `sim/record_scene.sh`，錄完會自己離線回放比對。開發板要等假 server 開好才開，不然最前面幾則會漏掉，log 就跟回放不同。
 - 「手動測試」的步驟 Claude 跑過，使用者還沒跑。
+- 腳本失敗的情況也試過：資料夾已經存在、場景名稱打錯、中途按 Ctrl-C，都會停下來說明，不會留下模擬或程式。

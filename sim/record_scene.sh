@@ -15,17 +15,30 @@ mkdir -p "$(dirname "$out")" && mkdir "$out"
 out="$(cd "$out" && pwd)"
 cp "$root/config/dev_board.json" "$out/"
 tmp="$(mktemp -d)"
-trap 'kill $(jobs -p) 2>/dev/null; wait; rm -rf "$tmp"' EXIT
+finish() {
+  status=$?
+  kill $(jobs -p) 2>/dev/null || true
+  wait || true
+  rm -rf "$tmp"
+  [ $status = 0 ] || echo "沒有錄成，$out 不完整，重錄前先刪掉" >&2
+  exit $status
+}
+trap finish EXIT
 trap 'exit 1' INT TERM
 
-# 等檔案裡出現某個樣式：wait_for <檔案> <樣式> <最多幾秒> <等什麼>
+# 等檔案裡出現某個樣式，寫檔案的程式先結束就不等了：wait_for <pid> <檔案> <樣式> <最多幾秒> <等什麼>
 wait_for() {
-  for _ in $(seq "$3"); do grep -q "$2" "$1" 2>/dev/null && return; sleep 1; done
-  echo "$3 秒內沒有等到$4" >&2; tail -5 "$1" >&2; exit 1
+  for _ in $(seq "$4"); do
+    grep -q "$3" "$2" 2>/dev/null && return
+    kill -0 "$1" 2>/dev/null || break
+    sleep 1
+  done
+  echo "沒有等到$5（最多等 $4 秒）" >&2; tail -5 "$2" >&2; exit 1
 }
 
 "$root/sim/start.sh" "$world" > "$tmp/sim.out" 2>&1 < /dev/null &
-wait_for "$tmp/sim.out" "Ready for takeoff" 120 "模擬開好"
+sim=$!
+wait_for $sim "$tmp/sim.out" "Ready for takeoff" 120 "模擬開好"
 "$root/sim/fly.sh" "$north" "$east" 7.5 "${cruise[@]}"
 
 mkfifo "$tmp/commands"
@@ -33,17 +46,17 @@ exec 3<> "$tmp/commands"  # 一直開著，假 server 才不會讀到檔尾
 "$bin/fake_server" "$out/dev_board.json" "$out/fake_server.log" < "$tmp/commands" > "$tmp/server.out" 2>&1 &
 server=$!
 # 開發板一開就送，假 server 還沒綁 port 的話最前面幾則會漏掉，log 就跟回放不同
-wait_for "$tmp/server.out" "listening" 10 "假 server 開好"
+wait_for $server "$tmp/server.out" "listening" 10 "假 server 開好"
 "$bin/dev_board" "$out/dev_board.json" --record "$out/rec.bin" > "$tmp/board.out" 2>&1 &
 board=$!
-wait_for "$out/fake_server.log" "^heartbeat.* state=ok" 15 " heartbeat ok"
+wait_for $board "$out/fake_server.log" "^heartbeat.* state=ok" 15 " heartbeat ok"
 sleep $HOVER_S
 echo suggest >&3
-wait_for "$out/fake_server.log" "^drop_suggestion" 10 "推薦的結果"
+wait_for $board "$out/fake_server.log" "^drop_suggestion" 10 "推薦的結果"
 sleep $HOVER_S
 "$root/sim/fly.sh" "$north" "$east" 4.5
 echo check >&3
-wait_for "$out/fake_server.log" "^drop_check" 10 "確認的結果"
+wait_for $board "$out/fake_server.log" "^drop_check" 10 "確認的結果"
 sleep $HOVER_S
 kill $board; wait $board || true
 sleep 1  # 最後幾個 datagram 還在路上
