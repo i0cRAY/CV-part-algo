@@ -1,6 +1,7 @@
 # 05: 深度雜訊有沒有作用，和投放機構的位置
 
 Status: ready-for-agent
+Closed: 2026-12-27
 Category: enhancement
 Blocked by: 03
 
@@ -33,7 +34,7 @@ Blocked by: 03
 
 - [x] `discussion.md` G2a、G7 填上回答：雜訊有沒有作用；demo 要不要開雜訊由使用者和 Gazebo 組決定
 - [x] 錄檔，離線回放的結果跟假 server 的 log 相同；結果寫進 manual-tests 的紀錄表，roadmap 打勾
-- [ ] 「手動測試」的步驟實際跑過、指令正確；使用者自己跑過，或說不用，才關這張
+- [x] 「手動測試」的步驟實際跑過、指令正確；使用者自己跑過，或說不用，才關這張
 
 ## 手動測試（使用者自己跑）
 
@@ -93,3 +94,7 @@ docker exec rescue-px4 gz topic -t /payload/release -m gz.msgs.Empty -p 'unused:
 Merged in https://github.com/i0cRAY/dev_board/pull/30.
 
 剩「手動測試」：使用者自己跑過，或說不用，才關這張。
+
+### 2026-12-27：關閉
+
+使用者說不用自己跑手動測試，直接關。指令 Claude 和獨立 QA 都跑過。
