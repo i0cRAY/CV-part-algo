@@ -84,7 +84,7 @@ build/bridge/bridge config/dev_board.json
 docker build -t rescue-px4 sim
 ```
 
-開 PX4、Gazebo、橋接程式，並讓 PX4 多送一份 MAVLink 到 `network.mavlink_port`。第一個參數是場景，預設九宮格＋物資箱 `rescue_lesson4`，`flat` 是只有平地和物資箱（自己的場景放在 `sim/worlds/`，不用重建 image）；第二個是開發板的 IP，預設 `127.0.0.1`；第三個是機型，預設 `x500_rescue_grip`（設定檔的 `t_cam` 是它的）。Ctrl-C 全部結束：
+開 PX4、Gazebo、橋接程式，並讓 PX4 多送一份 MAVLink 到 `network.mavlink_port`。第一個參數是場景，預設九宮格＋物資箱 `rescue_lesson4`，`flat` 是只有平地和物資箱（自己的場景放在 `sim/worlds/`，不用重建 image）；第二個是開發板的 IP，預設 `127.0.0.1`；第三個是機型，預設 `x500_rescue_grip`（設定檔的 `t_cam` 是它的），`x500_rescue_grip_noise` 是深度加了 2 cm 雜訊的副本（自己的機型放在 `sim/models/`，一樣不用重建 image）。Ctrl-C 全部結束：
 
 ```bash
 sim/start.sh
@@ -96,7 +96,7 @@ sim/start.sh
 sim/fly.sh 0 0 4.5
 ```
 
-開發板程式和假 server 照平常在主機上跑。[sim/measure.py](sim/measure.py) 量 Gazebo 的真值，[sim/recording_stats.py](sim/recording_stats.py) 從錄檔算實際頻率，[sim/landmark_error.py](sim/landmark_error.py) 用錄檔、假 server 的 log 和真值算座標誤差。
+開發板程式和假 server 照平常在主機上跑。[sim/measure.py](sim/measure.py) 量 Gazebo 的真值，[sim/recording_stats.py](sim/recording_stats.py) 從錄檔算實際頻率，[sim/landmark_error.py](sim/landmark_error.py) 用錄檔、假 server 的 log 和真值算座標誤差，[sim/capture_depth.py](sim/capture_depth.py) 存降採樣前的深度，[sim/depth_noise.py](sim/depth_noise.py) 算深度跳動多少。
 
 ## 交叉編譯（H1V1）
 
@@ -136,7 +136,7 @@ qemu-aarch64-static -L ~/toolchains/aarch64-ca73-linux-gnueabihf-10.4.0/aarch64-
 | `src/dev_board/` | 開發板主程式：socket 和 poll 迴圈 |
 | `src/replay/` | 回放程式：PC 上代替橋接程式，當 TCP server 送合成深度 |
 | `src/bridge/` | 橋接程式：PC 上把 Gazebo 的深度降採樣後用 TCP 送給開發板 |
-| `sim/` | PX4 SITL＋Gazebo 的 Docker image、啟動和飛行腳本、自己的場景（`worlds/`），只在 PC 上測試用 |
+| `sim/` | PX4 SITL＋Gazebo 的 Docker image、啟動和飛行腳本、自己的場景（`worlds/`）和機型（`models/`），只在 PC 上測試用 |
 | `src/fake_server/` | 假 server：PC 上收開發板的訊息，印出並寫檔 |
 | `src/program/` | 各支程式共用的小工具（停止訊號、UDP socket、深度的 TCP server、session_id） |
 | `tests/` | 單元測試 |
