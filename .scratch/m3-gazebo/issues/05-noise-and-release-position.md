@@ -80,3 +80,10 @@ docker exec rescue-px4 gz topic -t /payload/release -m gz.msgs.Empty -p 'unused:
 - demo 要不要開雜訊還沒決定，寫在 `discussion.md` G7。
 - `measure.py` 逐筆真值寫到 stdout（`-`）時，原本結尾會丟例外，順手修掉。
 - 「手動測試」的指令 Claude 跑過，使用者還沒跑。
+
+### 2026-12-27：QA 和審查
+
+- 獨立 QA 重飛，驗收條件都通過，數字跟紀錄一致。審查（規範、Spec、Adversarial）沒有 P0、P1。
+- 箱子已經放掉後再跑 `measure.py --release`，原本會說「箱子沒有離開機身」，或在上升時編出假的釋放結果。改成說箱子已經不在機身上，計算抽到 `sim/box.py`，加上測試 `sim/box_test.py`。
+- `--release` 不再印落地時移動多少（這張不量落地偏移）；沒加 `--truth-only` 時，箱子和其他數字改成量同一段時間。
+- `sim/start.sh` 的機型名稱打錯時，原本會照樣開起來卻沒有無人機，改成直接報錯。

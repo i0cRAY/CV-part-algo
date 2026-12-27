@@ -22,6 +22,8 @@ def read_raw(path):
     while at < len(data):
         stamp_ms, width, height = struct.unpack_from("<QII", data, at)
         at += 16
+        if at + 4 * width * height > len(data):
+            sys.exit(f"{path} 最後一幀不完整")
         depth = array.array("f", data[at:at + 4 * width * height])
         if sys.byteorder == "big":
             depth.byteswap()

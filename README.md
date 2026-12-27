@@ -96,7 +96,7 @@ sim/start.sh
 sim/fly.sh 0 0 4.5
 ```
 
-開發板程式和假 server 照平常在主機上跑。[sim/measure.py](sim/measure.py) 量 Gazebo 的真值，[sim/recording_stats.py](sim/recording_stats.py) 從錄檔算實際頻率，[sim/landmark_error.py](sim/landmark_error.py) 用錄檔、假 server 的 log 和真值算座標誤差，[sim/capture_depth.py](sim/capture_depth.py) 存降採樣前的深度，[sim/depth_noise.py](sim/depth_noise.py) 算深度跳動多少。
+開發板程式和假 server 照平常在主機上跑。[sim/measure.py](sim/measure.py) 量 Gazebo 的真值，[sim/recording_stats.py](sim/recording_stats.py) 從錄檔算實際頻率，[sim/landmark_error.py](sim/landmark_error.py) 用錄檔、假 server 的 log 和真值算座標誤差，[sim/capture_depth.py](sim/capture_depth.py) 存降採樣前的深度，[sim/depth_noise.py](sim/depth_noise.py) 算深度跳動多少。箱子位置的計算有測試，不用開模擬：`python3 sim/box_test.py`。
 
 ## 交叉編譯（H1V1）
 
