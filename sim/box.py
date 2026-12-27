@@ -13,10 +13,10 @@ def report_box(samples, release):
         return ["開始量時箱子已經不在機身上"]
     hung = samples
     if release:
-        rest = samples[0][2][2]
-        left = next((i for i, s in enumerate(samples) if s[2][2] < rest - FALLING_M), None)
+        hung_up_m = samples[0][2][2]
+        left = next((i for i, s in enumerate(samples) if s[2][2] < hung_up_m - FALLING_M), None)
         if left is None:
-            return ["箱子沒有離開機身"]
+            return ["箱子沒有往下掉（沒有釋放，或機身還在地上）"]
         hung = samples[:left]
     lines = []
     for i, name in enumerate(("前", "左", "上")):
