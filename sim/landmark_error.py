@@ -20,7 +20,7 @@ import statistics
 import sys
 
 from recording import ATTITUDE, POSITION, read_recording
-from truth import HFOV, MAX_GAP_MS, Truth, lerp
+from truth import HFOV, MAX_GAP_MS, Truth, lerp, pixel_ray
 
 RGB_WIDTH, RGB_HEIGHT = 640, 480
 # car_cabin：世界座標 (−2.42, −3.02, 0.95)，1.10 × 1.15 × 0.45 m（rescue_lesson4.sdf）
@@ -60,14 +60,13 @@ def cabin_in_view(eye, axes, width, height):
 
 def cabin_in(frame, eye, axes):
     """深度圖上頂面的中心像素、深度的中位數。找的位置不看真值；太小回 None"""
-    w, h, focal = frame.width, frame.height, frame.width / 2 / math.tan(HFOV / 2)
+    w, h = frame.width, frame.height
     near = set()
     for i, mm in enumerate(frame.depth_mm):
         if mm:
             v, u = divmod(i, w)
             z = mm / 1000
-            left, up = -(u + 0.5 - w / 2) / focal, -(v + 0.5 - h / 2) / focal
-            if abs(eye[2] + z * (axes[0][2] + left * axes[1][2] + up * axes[2][2]) - CABIN[2]) < CABIN_BAND_M:
+            if abs(eye[2] + z * pixel_ray(axes, u + 0.5, v + 0.5, w, h)[2] - CABIN[2]) < CABIN_BAND_M:
                 near.add(i)
     best = []
     while near:  # 相連的像素分成一塊一塊，取最大的
@@ -133,8 +132,7 @@ def measure(suggestions, frames, positions, attitudes, truth, t_cam):
             r["landmark_depth"] = depth - ahead
         # 推薦的像素 → 世界座標。pixel 捨去過，用像素中心；depth_m 是垂直距離
         focal = RGB_WIDTH / 2 / math.tan(HFOV / 2)
-        ray = [f - (s["pixel_u"] + 0.5 - RGB_WIDTH / 2) / focal * l - (s["pixel_v"] + 0.5 - RGB_HEIGHT / 2) / focal * u
-               for f, l, u in zip(*axes)]
+        ray = pixel_ray(axes, s["pixel_u"] + 0.5, s["pixel_v"] + 0.5, RGB_WIDTH, RGB_HEIGHT)
         scale = s["depth_m"] / -ray[2]
         east, north = eye[0] + scale * ray[0], eye[1] + scale * ray[1]
         px4 = (position[0] - base[1], position[1] - base[0])  # PX4 的 north、east 減真值

@@ -1,4 +1,4 @@
-"""measure.py 逐筆真值的讀法和 Gazebo 相機的投影方向。給 landmark_error.py 和 depth_noise.py 用。"""
+"""measure.py 逐筆真值的讀法和 Gazebo 相機的像素方向。給 landmark_error.py 和 depth_noise.py 用。"""
 import bisect
 import math
 
@@ -45,3 +45,10 @@ class Truth:
         eye = [e + s[0] * f + s[1] * l + s[2] * u for e, f, l, u in zip(row[:3], front, left, up)]
         # 相機繞機身 y 軸轉 +90°：相機的前是機身的下，相機的上是機身的前，左不變
         return eye, ([-v for v in up], left, front), row[3:6], math.atan2(front[1], front[0])
+
+
+def pixel_ray(axes, u, v, width, height):
+    """影像座標（像素中心是 +0.5）→ 沿光軸走 1 m 的向量（世界座標 ENU）。axes 是 Truth.at 給的相機三個軸"""
+    focal = width / 2 / math.tan(HFOV / 2)
+    left, up = -(u - width / 2) / focal, -(v - height / 2) / focal
+    return [a + left * l + up * t for a, l, t in zip(*axes)]

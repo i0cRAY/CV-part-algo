@@ -13,32 +13,30 @@ import struct
 import sys
 
 from recording import read_recording
-from truth import HFOV, Truth
+from truth import Truth, pixel_ray
 
 
 def read_raw(path):
     """回傳 {sim ms: (寬, 高, 深度 m)}"""
     data, at, frames = open(path, "rb").read(), 0, {}
     while at < len(data):
-        stamp, width, height = struct.unpack_from("<QII", data, at)
+        stamp_ms, width, height = struct.unpack_from("<QII", data, at)
         at += 16
         depth = array.array("f", data[at:at + 4 * width * height])
         if sys.byteorder == "big":
             depth.byteswap()
-        frames[stamp] = width, height, depth
+        frames[stamp_ms] = width, height, depth
         at += 4 * width * height
     return frames
 
 
 def residuals(width, height, depth_m, pose):
     """每個像素的深度減平地應該有的 z-depth（m）。無效的（0、NaN、inf）是 None"""
-    eye, (ahead, left, up), _, _ = pose
-    focal = width / 2 / math.tan(HFOV / 2)
+    eye, axes, _, _ = pose
     found = []
     for i, z in enumerate(depth_m):
         v, u = divmod(i, width)
-        # 像素方向在世界 z 的分量，沿光軸走 1 m；跟 landmark_error.py 一樣照 Gazebo 相機的慣例
-        down = -(ahead[2] - (u + 0.5 - width / 2) / focal * left[2] - (v + 0.5 - height / 2) / focal * up[2])
+        down = -pixel_ray(axes, u + 0.5, v + 0.5, width, height)[2]
         found.append(z - eye[2] / down if z > 0 and math.isfinite(z) else None)
     return found
 
@@ -51,11 +49,11 @@ def report(name, frames):
     if not pixels:
         sys.exit("沒有每幀都有效的像素")
     # 先平均變異數再開根號：只有幾十幀時，stddev 直接平均會偏小
-    spread = math.sqrt(statistics.fmean(statistics.variance(p) for p in pixels)) * 1000
-    each = sorted(statistics.stdev(p) * 1000 for p in pixels)
-    means = [statistics.fmean(r for r in frame if r is not None) * 1000 for frame in frames]
-    print(f"  同一個像素的 stddev {spread:.2f} mm（各像素 5%～95%：{each[len(each) // 20]:.2f}～{each[-1 - len(each) // 20]:.2f}）")
-    print(f"  整幀平均跟真值差 {statistics.fmean(means):+.2f} mm（各幀 {min(means):+.2f}～{max(means):+.2f}）")
+    spread_mm = math.sqrt(statistics.fmean(statistics.variance(p) for p in pixels)) * 1000
+    each_mm = sorted(statistics.stdev(p) * 1000 for p in pixels)
+    means_mm = [statistics.fmean(r for r in frame if r is not None) * 1000 for frame in frames]
+    print(f"  同一個像素的 stddev {spread_mm:.2f} mm（各像素 5%～95%：{each_mm[len(each_mm) // 20]:.2f}～{each_mm[-1 - len(each_mm) // 20]:.2f}）")
+    print(f"  整幀平均跟真值差 {statistics.fmean(means_mm):+.2f} mm（各幀 {min(means_mm):+.2f}～{max(means_mm):+.2f}）")
 
 
 def main():
@@ -70,8 +68,8 @@ def main():
         print(f"{len(raw) - len(used)} 幀沒有真值或不在錄檔裡，略過", file=sys.stderr)
     if len(used) < 2:
         sys.exit("可以量的幀不到 2 幀")
-    heights = [poses[t][0][2] for t in used]
-    print(f"相機高度 {min(heights):.3f}～{max(heights):.3f} m")
+    heights_m = [poses[t][0][2] for t in used]
+    print(f"相機高度 {min(heights_m):.3f}～{max(heights_m):.3f} m")
     report("降採樣前", [residuals(*raw[t], poses[t]) for t in used])
     report("降採樣後", [residuals(small[t].width, small[t].height, [mm / 1000 for mm in small[t].depth_mm], poses[t])
                      for t in used])

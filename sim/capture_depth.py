@@ -29,7 +29,7 @@ for _ in range(count):
     if image.pixel_format_type != PixelFormatType.Value("R_FLOAT32") or len(image.data) != image.width * image.height * 4:
         print("深度影像不是 R_FLOAT32，或長度不對", file=sys.stderr)
         os._exit(1)
-    stamp = image.header.stamp.sec * 1000 + image.header.stamp.nsec // 1_000_000  # 跟橋接程式一樣捨去到毫秒
-    sys.stdout.buffer.write(struct.pack("<QII", stamp, image.width, image.height) + image.data)
+    stamp_ms = image.header.stamp.sec * 1000 + image.header.stamp.nsec // 1_000_000  # 跟橋接程式一樣捨去到毫秒
+    sys.stdout.buffer.write(struct.pack("<QII", stamp_ms, image.width, image.height) + image.data)
 sys.stdout.flush()
 os._exit(0)  # gz.transport 的執行緒不會自己結束
