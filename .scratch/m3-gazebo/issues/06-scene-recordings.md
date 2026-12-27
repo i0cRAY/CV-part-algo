@@ -1,6 +1,7 @@
 # 06: 錄下各場景的深度和姿態，留給上板和 demo 用
 
 Status: ready-for-agent
+Closed: 2026-12-27
 Category: enhancement
 Blocked by: 05
 
@@ -34,7 +35,7 @@ Blocked by: 05
 
 - [x] repo 裡有清單：每份的場景、機型、飛了哪裡、按了什麼、結果、錄的時候的 commit、檔案大小、sha256，和重錄、回放的指令
 - [x] 重錄的指令實際跑過；結果寫進 manual-tests 的紀錄表，roadmap 打勾
-- [ ] 「手動測試」的步驟實際跑過、指令正確；使用者自己跑過，或說不用，才關這張
+- [x] 「手動測試」的步驟實際跑過、指令正確；使用者自己跑過，或說不用，才關這張
 
 ## 手動測試（使用者自己跑）
 
@@ -91,3 +92,7 @@ Blocked by: 05
 Merged in https://github.com/i0cRAY/dev_board/pull/31.
 
 剩「手動測試」：使用者自己跑過，或說不用，才關這張。
+
+### 2026-12-27：關閉
+
+使用者說不用自己跑手動測試，直接關。指令 Claude 跑過，這張沒有另外做獨立 QA。
