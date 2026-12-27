@@ -20,25 +20,15 @@ import statistics
 import sys
 
 from recording import ATTITUDE, POSITION, read_recording
+from truth import HFOV, MAX_GAP_MS, Truth, lerp
 
-HFOV = 1.0472              # 機型 model.sdf 的 horizontal_fov
 RGB_WIDTH, RGB_HEIGHT = 640, 480
 # car_cabin：世界座標 (−2.42, −3.02, 0.95)，1.10 × 1.15 × 0.45 m（rescue_lesson4.sdf）
 CABIN = (-2.42, -3.02, 0.95 + 0.45 / 2)
 CABIN_HALF = (1.10 / 2, 1.15 / 2)
 CABIN_BAND_M = 0.1         # 高度跟頂面差這麼多以內的像素當成頂面；車身頂面低 0.43 m
 CABIN_MIN_PIXELS = 100     # 7.5 m 高時約 600 個
-MAX_GAP_MS = 100           # 真值、PX4 前後兩筆的間隔上限
 LIMIT_M = 0.15             # §14
-
-
-def lerp(samples, times, t):
-    """samples 的每一筆是一串數字，times 是它們的時間。前後兩筆線性內插，夾不住或隔太遠回 None"""
-    i = bisect.bisect_right(times, t)
-    if i == 0 or i == len(times) or times[i] - times[i - 1] > MAX_GAP_MS:
-        return None
-    a = (t - times[i - 1]) / (times[i] - times[i - 1])
-    return [x + a * (y - x) for x, y in zip(samples[i - 1], samples[i])]
 
 
 def lerp_angles(samples, times, t):
@@ -48,38 +38,6 @@ def lerp_angles(samples, times, t):
         return None
     a = (t - times[i - 1]) / (times[i] - times[i - 1])
     return [x + a * math.remainder(y - x, 2 * math.pi) for x, y in zip(samples[i - 1], samples[i])]
-
-
-class Truth:
-    """相機和機身的真實位姿，世界座標 ENU、機身 FLU"""
-
-    def __init__(self, path, shift_ms=0.0, yaw_deg=0.0, camera_shift=(0.0, 0.0, 0.0)):
-        rows = sorted({float(r[0]): [float(v) for v in r[1:]] for r in map(str.split, open(path))}.items())
-        self.times = [t + shift_ms for t, _ in rows]
-        self.rows = [r for _, r in rows]
-        for a, b in zip(self.rows, self.rows[1:]):  # q 和 −q 是同一個姿態，內插前先轉到同一邊
-            if sum(x * y for x, y in zip(a[6:], b[6:])) < 0:
-                b[6:] = [-v for v in b[6:]]
-        self.yaw_rad = math.radians(yaw_deg)
-        self.camera_shift = camera_shift
-
-    def at(self, t):
-        row = lerp(self.rows, self.times, t)
-        if row is None:
-            return None
-        n = math.hypot(*row[6:])
-        w, x, y, z = (v / n for v in row[6:])
-        h = self.yaw_rad / 2  # 自我檢查用：再繞世界的 z 軸轉
-        w, x, y, z = (math.cos(h) * w - math.sin(h) * z, math.cos(h) * x - math.sin(h) * y,
-                      math.cos(h) * y + math.sin(h) * x, math.cos(h) * z + math.sin(h) * w)
-        # 機身的前、左、上三個軸在世界座標的方向
-        front = (1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y))
-        left = (2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x))
-        up = (2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y))
-        s = self.camera_shift
-        eye = [e + s[0] * f + s[1] * l + s[2] * u for e, f, l, u in zip(row[:3], front, left, up)]
-        # 相機繞機身 y 軸轉 +90°：相機的前是機身的下，相機的上是機身的前，左不變
-        return eye, ([-v for v in up], left, front), row[3:6], math.atan2(front[1], front[0])
 
 
 def project(eye, axes, point, width, height):
