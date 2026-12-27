@@ -19,26 +19,26 @@ Blocked by: 05
 
 ### 錄檔
 
-- [ ] 三個場景各一份：平地 `flat`、九宮格 `rescue_lesson4`、育樂街 `tainan_quake_yule` 的 D14，都用 `x500_rescue_grip`、不開雜訊
-- [ ] 每份都有 7.5 m 懸停按「推薦」、下降、4.5 m 懸停按「確認」，log 裡看得到結果。照實記下，不為了合格重挑地點
-- [ ] 三份合起來至少有一次確認合格、一次確認不合格（九宮格的車子旁邊是 `hole`，M3 04）
-- [ ] 每份不超過 60 MB：到了第一個懸停點再開開發板程式開始錄
-- [ ] 存在 `~/rescue-recordings/`，每個場景一個資料夾，裡面有錄檔、假 server 的 log、當時的設定檔
+- [x] 三個場景各一份：平地 `flat`、九宮格 `rescue_lesson4`、育樂街 `tainan_quake_yule` 的 D14，都用 `x500_rescue_grip`、不開雜訊
+- [x] 每份都有 7.5 m 懸停按「推薦」、下降、4.5 m 懸停按「確認」，log 裡看得到結果。照實記下，不為了合格重挑地點
+- [x] 三份合起來至少有一次確認合格、一次確認不合格（九宮格的車子旁邊是 `hole`，M3 04）
+- [x] 每份不超過 60 MB：到了第一個懸停點再開開發板程式開始錄
+- [x] 存在 `~/rescue-recordings/`，每個場景一個資料夾，裡面有錄檔、假 server 的 log、當時的設定檔
 
 ### 回放
 
-- [ ] 每份用它自己的設定檔離線回放（`--replay-offline`），跟假 server 的 log 相同
-- [ ] 每份用回放程式 `--play` 走網路播一次，不開 Gazebo：heartbeat `state=ok`，在假 server 按「推薦」、「確認」有結果
+- [x] 每份用它自己的設定檔離線回放（`--replay-offline`），跟假 server 的 log 相同
+- [x] 每份用回放程式 `--play` 走網路播一次，不開 Gazebo：heartbeat `state=ok`，在假 server 按「推薦」、「確認」有結果
 
 ### 紀錄
 
-- [ ] repo 裡有清單：每份的場景、機型、飛了哪裡、按了什麼、結果、錄的時候的 commit、檔案大小、sha256，和重錄、回放的指令
-- [ ] 重錄的指令實際跑過；結果寫進 manual-tests 的紀錄表，roadmap 打勾
+- [x] repo 裡有清單：每份的場景、機型、飛了哪裡、按了什麼、結果、錄的時候的 commit、檔案大小、sha256，和重錄、回放的指令
+- [x] 重錄的指令實際跑過；結果寫進 manual-tests 的紀錄表，roadmap 打勾
 - [ ] 「手動測試」的步驟實際跑過、指令正確；使用者自己跑過，或說不用，才關這張
 
 ## 手動測試（使用者自己跑）
 
-不用開 Gazebo。三個終端機，都在專案根目錄（檔名做出來後以清單為準）：
+不用開 Gazebo。三個終端機，都在專案根目錄（其他兩份換資料夾名稱，清單在 `docs/recordings.md`）：
 
 1. 假 server：
 
@@ -52,7 +52,7 @@ Blocked by: 05
    build/pc-release/dev_board ~/rescue-recordings/flat/dev_board.json
    ```
 
-3. 播錄檔。開始播 4.5 m 那段後在假 server 打 `check`，要看到 `ok=true`：
+3. 播錄檔。假 server 的 `last agl` 降到 4.5 左右、不再變了（開播約 18 秒後），在假 server 打 `check`，要看到 `ok=true`：
 
    ```bash
    build/pc-release/replay ~/rescue-recordings/flat/dev_board.json --play ~/rescue-recordings/flat/rec.bin
@@ -77,3 +77,10 @@ Blocked by: 05
 
 - 使用者同意範圍：平地、九宮格、育樂街三個場景，錄檔存在專案外的固定資料夾，repo 只記清單和重錄的指令。
 - 資料夾 `~/rescue-recordings/`、每份 60 MB 的上限是 Claude 開票時訂的，要改直接改這張。
+
+### 2026-12-27：做完，等審查和使用者手動測
+
+- 三份錄檔在 `~/rescue-recordings/`，各 11～12 MB，離線回放跟當時的 log 相同，走網路播的結果也一樣。清單是 `docs/recordings.md`。
+- 九宮格刻意選車子旁邊，確認是 `hole`；平地和育樂街 D14 合格。育樂街的 FPS 沒有掉，也是 10。
+- 錄的步驟寫成 `sim/record_scene.sh`，錄完會自己離線回放比對。開發板要等假 server 開好才開，不然最前面幾則會漏掉，log 就跟回放不同。
+- 「手動測試」的步驟 Claude 跑過，使用者還沒跑。
