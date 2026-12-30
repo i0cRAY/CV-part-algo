@@ -117,7 +117,7 @@
 | - | ---- | ---- |
 | 2.15 | `--scene zone-2x2-invalid`：Z 內 2×2 格像素改成 0，按「確認」 | `hole` |
 | 2.16 | `--scene zone-row-invalid`：Z 內一整排 4 格、延伸到外圈外改成 0，按「確認」 | `hole` |
-| 2.17 | `--scene zone-4-cells-invalid`：Z 內 4 個分開的格改成 0，按「確認」 | `invalid_depth` |
+| 2.17 | `--scene zone-4-cells-invalid`：Z 內 4 個分開的格改成 0，按「確認」 | `hole`（箱子短邊 0.1 m，一格就算；2026-12-28 以前是 0.4 m，`invalid_depth`） |
 | 2.18 | `--scene zone-all-invalid`：整片 Z 改成 0，按「確認」 | `invalid_depth` |
 | 2.19 | `--scene check-8ok-2hole`：確認的 10 幀 8 合格＋2 `hole`，按「確認」 | `ok=true` |
 | 2.20 | `--scene check-7ok-3hole`：7 合格＋3 `hole`，按「確認」 | `ok=false`、`hole` |

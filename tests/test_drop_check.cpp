@@ -40,6 +40,14 @@ synthetic::PixelRect pixels_over(const Config& config, double height_m, double x
     return {u0, v0, u1 - u0, v1 - v0};
 }
 
+// 箱子短邊 0.4 m：規則 A 要 2×2 格才算坑（§11「箱子短邊的適用範圍」）。預設的 0.1 m 一格就算，
+// 規則 B、規則 A 門檻的另一側要用這個才測得到
+Config wide_box_config() {
+    Config config = test_support::centred_camera_config();
+    config.zone.box_short_side_m = 0.4;
+    return config;
+}
+
 // 0.5 × 0.5 m 的坑對齊細格，在 Z 正中央的 2×2 格
 synthetic::Pit centre_pit(double depth_m) { return {{-0.25, 0.25, -0.25, 0.25}, depth_m}; }
 
@@ -434,25 +442,39 @@ TEST_CASE("drop check: a standing person in the ring is a hole") {
     CHECK(verdict(config, scene, hover(3.0)) == "hole");
 }
 
-// 0.2 m 寬、比箱子窄，規則 A 抓不到；延伸到外圈外面，規則 B 抓得到
+// 0.2 m 寬。箱子短邊 0.4 m 時比箱子窄，規則 A 抓不到；延伸到外圈外面，規則 B 抓得到
 TEST_CASE("drop check: a narrow slit running from Z out of the ring is a hole") {
-    const Config config = test_support::centred_camera_config();
+    const Config config = wide_box_config();
     Scene scene;
     SUBCASE("forward") { scene.pits.push_back({{0.0, 10.0, 0.0, 0.2}, 1.0}); }
     SUBCASE("back") { scene.pits.push_back({{-10.0, 0.0, 0.0, 0.2}, 1.0}); }
     SUBCASE("right") { scene.pits.push_back({{0.0, 0.2, 0.0, 10.0}, 1.0}); }
     SUBCASE("left") { scene.pits.push_back({{0.0, 0.2, -10.0, 0.0}, 1.0}); }
     CHECK(verdict(config, scene, hover(3.0)) == "hole");
+    CHECK(verdict(test_support::centred_camera_config(), scene, hover(3.0)) == "hole");
 }
 
 TEST_CASE("drop check: pixels set to 0") {
     const Config config = test_support::centred_camera_config();
     synthetic::Options options;
-    SUBCASE("4 separate cells in Z are invalid_depth") {
+    // 箱子短邊 0.1 m：一格量不到就是規則 A 的坑。0.4 m：規則 A 放過，第 7 步的 4／16 > 10% 才擋
+    SUBCASE("4 separate cells in Z are a hole, or invalid_depth for a wide box") {
         options.invalid = {pixels_over(config, 3.0, -0.5, -0.25, -0.5, -0.25),
                            pixels_over(config, 3.0, -0.5, -0.25, 0.25, 0.5),
                            pixels_over(config, 3.0, 0.25, 0.5, -0.5, -0.25),
                            pixels_over(config, 3.0, 0.25, 0.5, 0.25, 0.5)};
+        CHECK(verdict(config, {}, hover(3.0), options) == "hole");
+        CHECK(verdict(wide_box_config(), {}, hover(3.0), options) == "invalid_depth");
+    }
+    // 每條寬 0.08 m，佔一排格子的 0.08 / 0.25 = 32%（≤ 50%，不是 UNKNOWN）。Z 有 4 排：
+    // 一條是 Z 的 8%，兩條是 16%，第 7 步的門檻是 10%
+    SUBCASE("one strip without depth, 8% of Z, passes") {
+        options.invalid = {pixels_over(config, 3.0, -0.5, 0.5, -0.5, -0.42)};
+        CHECK(verdict(config, {}, hover(3.0), options) == "ok");
+    }
+    SUBCASE("two strips without depth, 16% of Z, are invalid_depth") {
+        options.invalid = {pixels_over(config, 3.0, -0.5, 0.5, -0.5, -0.42),
+                           pixels_over(config, 3.0, -0.5, 0.5, 0.42, 0.5)};
         CHECK(verdict(config, {}, hover(3.0), options) == "invalid_depth");
     }
     SUBCASE("2x2 cells in Z are a hole") {
@@ -467,9 +489,10 @@ TEST_CASE("drop check: pixels set to 0") {
         options.invalid = {pixels_over(config, 3.0, -0.5, 0.5, -0.5, 0.5)};
         CHECK(verdict(config, {}, hover(3.0), options) == "invalid_depth");
     }
-    SUBCASE("one cell at the outer edge of the ring passes") {
+    SUBCASE("one cell at the outer edge of the ring is a hole, but passes for a wide box") {
         options.invalid = {pixels_over(config, 3.0, 1.0, 1.25, 0.0, 0.25)};
-        CHECK(verdict(config, {}, hover(3.0), options) == "ok");
+        CHECK(verdict(config, {}, hover(3.0), options) == "hole");
+        CHECK(verdict(wide_box_config(), {}, hover(3.0), options) == "ok");
     }
 }
 
@@ -531,13 +554,22 @@ TEST_CASE("drop check: Z on the bottom of a 1 m deep pit") {
     }
 }
 
-// 0.2 × 0.2 m、深 1 m，在一格的中間，四周是平地
-TEST_CASE("drop check: an isolated 0.2 m pit in the ring passes") {
+// 0.2 × 0.2 m、深 1 m，在一格的中間，四周是平地。0.1 m 的箱子掉得進去（規則 A），0.4 m 的不會（規則 B 放過）。
+// 最外側那格是已知限制（§12，坑壁擋住坑底）：x = 1.025～1.225 m 的坑從 3 m 高斜看，只看得到遠側的坑壁，
+// 看到的深度是 3 × 1.225 / x − 3，x < 1.081 m 才 ≥ D = 0.4 m。佔那格 (1.081 − 1.025) × 0.2 / 0.25² ≈ 18%，
+// 不到 h20 要的 20%，所以不是 LOW
+TEST_CASE("drop check: an isolated 0.2 m pit in the ring") {
     const Config config = test_support::centred_camera_config();
     Scene scene;
-    SUBCASE("innermost cell") { scene.pits.push_back({{0.525, 0.725, 0.025, 0.225}, 1.0}); }
-    SUBCASE("outermost cell") { scene.pits.push_back({{1.025, 1.225, 0.025, 0.225}, 1.0}); }
-    CHECK(verdict(config, scene, hover(3.0)) == "ok");
+    SUBCASE("innermost cell is a hole, but passes for a wide box") {
+        scene.pits.push_back({{0.525, 0.725, 0.025, 0.225}, 1.0});
+        CHECK(verdict(config, scene, hover(3.0)) == "hole");
+        CHECK(verdict(wide_box_config(), scene, hover(3.0)) == "ok");
+    }
+    SUBCASE("outermost cell passes (known limitation)") {
+        scene.pits.push_back({{1.025, 1.225, 0.025, 0.225}, 1.0});
+        CHECK(verdict(config, scene, hover(3.0)) == "ok");
+    }
 }
 
 // 10 m 高的建築，離底下的地面 3 m
@@ -1025,16 +1057,16 @@ TEST_CASE("drop check: a 0.5 m step across the middle of Z is slope") {
     CHECK(verdict(config, scene, hover(4.0)) == "slope");
 }
 
-// 畫面右邊有 5 m 深的坑（在細格範圍外）。無效像素要打到中位數高度（平地），不是最低的點
+// 畫面右邊有 5 m 深的坑：從 1.55 m 開始，在細格範圍（1.5 m）外、畫面（60° 時 ±1.73 m）裡，往右夠寬才看得到坑底。
+// 無效像素要打到中位數高度（平地），不是最低的點。
+// 兩條無效的在 Z 的左右邊緣（Z 的 16%，沒有一格是 UNKNOWN）；打到最低的點會落到 Z 外面，變成合格
 TEST_CASE("drop check: invalid pixels land at the median height of the frame") {
     const Config config = test_support::centred_camera_config();
     Scene scene;
-    scene.pits.push_back({{-10.0, 10.0, 1.75, 2.75}, 5.0});
+    scene.pits.push_back({{-10.0, 10.0, 1.55, 10.0}, 5.0});
     synthetic::Options options;
-    options.invalid = {pixels_over(config, 3.0, -0.5, -0.25, -0.5, -0.25),
-                       pixels_over(config, 3.0, -0.5, -0.25, 0.25, 0.5),
-                       pixels_over(config, 3.0, 0.25, 0.5, -0.5, -0.25),
-                       pixels_over(config, 3.0, 0.25, 0.5, 0.25, 0.5)};
+    options.invalid = {pixels_over(config, 3.0, -0.5, 0.5, -0.5, -0.42),
+                       pixels_over(config, 3.0, -0.5, 0.5, 0.42, 0.5)};
     CHECK(verdict(config, scene, hover(3.0), options) == "invalid_depth");
 }
 
@@ -1046,16 +1078,17 @@ TEST_CASE("drop check: a standing person just outside the ring passes") {
     CHECK(verdict(config, scene, hover(3.0)) == "ok");
 }
 
-// 0.2 m 寬、比箱子窄，兩端都在外圈裡，沒有延伸到外面
-TEST_CASE("drop check: a narrow slit that stays inside the ring passes") {
+// 0.2 m 寬，兩端都在外圈裡，沒有延伸到外面。0.1 m 的箱子掉得進去，0.4 m 的不會
+TEST_CASE("drop check: a narrow slit that stays inside the ring is a hole, but passes for a wide box") {
     const Config config = test_support::centred_camera_config();
     Scene scene;
     scene.pits.push_back({{-1.0, 1.0, 0.025, 0.225}, 1.0});
-    CHECK(verdict(config, scene, hover(3.0)) == "ok");
+    CHECK(verdict(config, scene, hover(3.0)) == "hole");
+    CHECK(verdict(wide_box_config(), scene, hover(3.0)) == "ok");
 }
 
 // 9° 的斜面往東北升高，Z 裡沿著西北—東南的對角線少 4 格：剩下的格子 x、y 有相關，
-// 擬合要用到 Σxy 才會是 9°（不然會超過 10° 判 slope）
+// 擬合要用到 Σxy 才會是 9°（不然會超過 10° 判 slope）。坡度過了才輪到規則 A，少的那 4 格是 hole
 TEST_CASE("drop check: the plane fit handles cells missing along a diagonal") {
     const Config config = test_support::centred_camera_config();
     Scene scene;
@@ -1067,5 +1100,5 @@ TEST_CASE("drop check: the plane fit handles cells missing along a diagonal") {
                        pixels_over(config, 3.0, 0.0, 0.25, -0.25, 0.0),
                        pixels_over(config, 3.0, -0.25, 0.0, 0.0, 0.25),
                        pixels_over(config, 3.0, -0.5, -0.25, 0.25, 0.5)};
-    CHECK(verdict(config, scene, hover(3.0), options) == "invalid_depth");
+    CHECK(verdict(config, scene, hover(3.0), options) == "hole");
 }

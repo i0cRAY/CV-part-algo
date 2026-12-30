@@ -104,9 +104,10 @@ TEST_CASE("scenes: pixels set to 0 inside Z") {
         scene_name = "zone-row-invalid";
         expected = "hole";
     }
+    // 箱子短邊 0.1 m 時一格量不到就放得下箱子，規則 A（§6.2）比第 7 步的 invalid_depth 先判
     SUBCASE("4 separate cells") {
         scene_name = "zone-4-cells-invalid";
-        expected = "invalid_depth";
+        expected = "hole";
     }
     SUBCASE("all of Z") {
         scene_name = "zone-all-invalid";

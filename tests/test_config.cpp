@@ -42,7 +42,7 @@ TEST_CASE("shipped config matches spec section 11") {
     CHECK(c.zone.ring_width_m == 0.75);
     CHECK(c.zone.width_cells == 4);
     CHECK(c.zone.ring_cells == 3);
-    CHECK(c.zone.box_short_side_m == 0.4);
+    CHECK(c.zone.box_short_side_m == 0.1);
     CHECK(c.evaluate.hole_depth_m == 0.4);
     CHECK(c.evaluate.max_slope_deg == 10.0);
     CHECK(c.evaluate.max_roughness_m == 0.1);
