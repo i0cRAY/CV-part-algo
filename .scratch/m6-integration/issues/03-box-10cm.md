@@ -1,6 +1,7 @@
 # 03: 箱子短邊照 Gazebo 組的物資箱改成 0.1 m
 
 Status: ready-for-agent
+Closed: 2026-12-30
 Category: bug
 
 **為什麼：** Gazebo 組的物資箱（`rescue_lesson4`、`tainan_quake_yule` 的 `payload_box`）是 10 × 10 × 10 cm、0.3 kg，開發板假設短邊 0.4 m（discussion A1，暫用）。短邊決定規則 A 的門檻（spec §6.2），設太大時，0.2～0.4 m 寬的坑箱子掉得進去，卻常判合格。
@@ -38,3 +39,7 @@ Category: bug
 - 規則 B、規則 A 門檻的另一側改用箱子短邊 0.4 m 的設定測，不然預設值下規則 A 會先擋掉，測不到。
 - 順便修好「無效像素打到中位數高度」的測試：hfov 改 60° 後坑落在畫面外，把中位數改成最低點也不會失敗。坑移進畫面後，同樣的改法會失敗。
 - A1 原本是全組要回答的題目，這次由使用者決定，其他組還沒確認。
+
+### 2026-12-30：合併，關閉
+
+Merged in https://github.com/i0cRAY/dev_board/pull/32. 使用者自己合併，CI 的 `pc-debug`、`pc-release` 都過。

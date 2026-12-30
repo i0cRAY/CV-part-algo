@@ -1,6 +1,7 @@
 # 07: 跟上 Gazebo 組 2026-12-30 的更新
 
 Status: ready-for-agent
+Closed: 2026-12-30
 Category: enhancement
 
 **為什麼：** Gazebo 組在 `5687e36` 替育樂街的碰撞網格加了法向量，不用我們自己補了；`26f8fd5` 又加了跟拍機型 `x500_rescue_chase`。`sim/Dockerfile` 還固定在 `5564a3a`，而且 `sim/add_normals.py` 遇到有法向量的檔案會報錯，只改 commit 會建不起來。
@@ -30,3 +31,7 @@ Category: enhancement
 - `sim/Dockerfile` 把 Gazebo 組的模型移到 PX4 編譯之後才放，以後換 commit 不用重編 PX4。
 - 沒驗：同時錄跟拍畫面時深度還有沒有 10 Hz。這次沒有程式訂閱 `/chase/image`。
 - 開發板程式沒改。
+
+### 2026-12-30：合併，關閉
+
+Merged in https://github.com/i0cRAY/dev_board/pull/33. 使用者自己合併，CI 的 `pc-debug`、`pc-release` 都過。
