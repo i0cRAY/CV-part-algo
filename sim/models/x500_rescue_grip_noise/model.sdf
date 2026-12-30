@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  x500_rescue_grip_noise：Gazebo 組 x500_rescue_grip（rescue-drone-sim 5564a3a）的副本，只加上深度雜訊 2 cm（M3 05，G7）。
+  x500_rescue_grip_noise：Gazebo 組 x500_rescue_grip（rescue-drone-sim 26f8fd5）的副本，只加上深度雜訊 2 cm（M3 05，G7）。
   由 sim/start.sh 的第三個參數選，掛進容器，不在 image 裡。Gazebo 組改了原本的模型，這份要跟著改。以下是原檔的說明。
 
   x500_rescue：救災物資無人機（第 2 課版本）

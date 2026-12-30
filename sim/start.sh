@@ -4,7 +4,7 @@
 # 用法：sim/start.sh [場景，預設 rescue_lesson4] [開發板的 IP，預設 127.0.0.1] [機型，預設 x500_rescue_grip]
 # 場景先找 sim/worlds/<場景>.sdf（自己的，例如平地 flat），沒有就用 image 裡 Gazebo 組和 PX4 的
 # 機型也一樣，先找 sim/models/<機型>/（自己的，例如深度有 2 cm 雜訊的 x500_rescue_grip_noise）
-# 設定檔的 t_cam 是 x500_rescue_grip（和它的雜訊版）的；換成 x500_rescue 時推薦點會偏 0.15 m
+# 設定檔的 t_cam 是 x500_rescue_grip（和它的雜訊版、跟拍版 x500_rescue_chase）的；換成 x500_rescue 時推薦點會偏 0.15 m
 # Ctrl-C 結束，PX4 和 Gazebo 跟著容器一起關掉。飛行用 sim/fly.sh，容器名稱是 rescue-px4
 set -e
 root="$(cd "$(dirname "$0")/.." && pwd)"
