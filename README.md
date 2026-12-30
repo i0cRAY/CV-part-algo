@@ -84,7 +84,7 @@ build/bridge/bridge config/dev_board.json
 docker build -t rescue-px4 sim
 ```
 
-開 PX4、Gazebo、橋接程式，並讓 PX4 多送一份 MAVLink 到 `network.mavlink_port`。第一個參數是場景，預設九宮格＋物資箱 `rescue_lesson4`，`flat` 是只有平地和物資箱（自己的場景放在 `sim/worlds/`，不用重建 image）；第二個是開發板的 IP，預設 `127.0.0.1`；第三個是機型，預設 `x500_rescue_grip`（設定檔的 `t_cam` 是它的），`x500_rescue_grip_noise` 是深度加了 2 cm 雜訊的副本（自己的機型放在 `sim/models/`，一樣不用重建 image）。Ctrl-C 全部結束：
+開 PX4、Gazebo、橋接程式，並讓 PX4 多送一份 MAVLink 到 `network.mavlink_port`。第一個參數是場景，預設九宮格＋物資箱 `rescue_lesson4`，`flat` 是只有平地和物資箱（自己的場景放在 `sim/worlds/`，不用重建 image）；第二個是開發板的 IP，預設 `127.0.0.1`；第三個是機型，預設 `x500_rescue_grip`（設定檔的 `t_cam` 是它的），`x500_rescue_grip_noise` 是深度加了 2 cm 雜訊的副本，`x500_rescue_chase` 是 Gazebo 組多加一台跟拍相機的版本（topic `/chase/image`，錄第三人稱影片用，比較吃效能）（自己的機型放在 `sim/models/`，一樣不用重建 image）。Ctrl-C 全部結束：
 
 ```bash
 sim/start.sh
