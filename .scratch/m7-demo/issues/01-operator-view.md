@@ -1,6 +1,7 @@
 # 01: demo 備案視窗
 
 Status: ready-for-agent
+Closed: 2026-12-31
 Category: enhancement
 
 **為什麼：** GTK UI 可能來不及。只開 Gazebo 視窗看得到無人機飛，看不到開發板做了什麼。
@@ -37,3 +38,7 @@ Category: enhancement
 - Gazebo 當掉但容器還在時不會重新連相機，會一直是「沒有畫面」（要重開視窗）
 - 飛行中關掉視窗再開，新的視窗不知道還在飛，要等它懸停再操作
 - 相機程式的錯誤訊息沒有顯示，只看得到「沒有畫面」
+
+### 2026-12-31：關閉
+
+Merged in https://github.com/i0cRAY/dev_board/pull/34.
