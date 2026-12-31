@@ -25,12 +25,11 @@ from gz.transport import Node
 from pymavlink import mavutil
 
 from box import report_box
+from drone_pose import camera_offset, rotate, truth_row
 
-MODELS = "/opt/px4/Tools/simulation/gz/models"
 BOX = "payload_box"
 RELEASE_AFTER_S = 1.0  # 先量一段掛著的，再釋放
 WARMUP_S = 1.0         # 收 MAVLink 前先等 Gazebo 和 PX4 的資料都進來
-BASE_UP_M = 0.24  # base_link（機身中心）在模型原點上方（PX4 的 x500_base/model.sdf）
 truth_only = "--truth-only" in sys.argv
 release = "--release" in sys.argv
 args = [a for a in sys.argv[1:] if a not in ("--truth-only", "--release")]
@@ -45,20 +44,6 @@ poses = []
 boxes = []  # 跟 poses 同一則訊息：機身中心、箱子中心（世界座標 ENU），箱子相對機身中心的 FLU
 
 
-def camera_offset(name):
-    text = open(f"{MODELS}/{name}/model.sdf").read()
-    found = re.search(r'<link name="camera_link">.*?<pose relative_to="base_link">([^<]*)</pose>', text, re.S)
-    return tuple(map(float, found[1].split()[:3]))
-
-
-def rotate(q, v):
-    """向量從機身轉到世界座標"""
-    x, y, z = v
-    return ((1 - 2 * (q.y ** 2 + q.z ** 2)) * x + 2 * (q.x * q.y - q.w * q.z) * y + 2 * (q.x * q.z + q.w * q.y) * z,
-            2 * (q.x * q.y + q.w * q.z) * x + (1 - 2 * (q.x ** 2 + q.z ** 2)) * y + 2 * (q.y * q.z - q.w * q.x) * z,
-            2 * (q.x * q.z - q.w * q.y) * x + 2 * (q.y * q.z + q.w * q.x) * y + (1 - 2 * (q.x ** 2 + q.y ** 2)) * z)
-
-
 def on_pose(message):
     global sim_ms, model, camera
     with lock:
@@ -69,11 +54,10 @@ def on_pose(message):
                 camera = camera_offset(p.name[:-2])
                 model = p.name
             if p.name == model:
-                q, o = p.orientation, p.position
-                base = [a + b for a, b in zip((o.x, o.y, o.z), rotate(q, (0, 0, BASE_UP_M)))]
-                eye = [a + b for a, b in zip(base, rotate(q, camera))]
+                q, row = p.orientation, truth_row(sim_ms, p, camera)
+                base = row[4:7]
                 up_z = rotate(q, (0, 0, 1))[2]
-                poses.append((sim_ms, *eye, *base, q.w, q.x, q.y, q.z, math.degrees(math.acos(max(-1.0, min(up_z, 1.0))))))
+                poses.append((*row, math.degrees(math.acos(max(-1.0, min(up_z, 1.0))))))
                 if box is not None:
                     away = [a - b for a, b in zip((box.x, box.y, box.z), base)]
                     # 機身三個軸在世界座標的方向，內積就是機身座標

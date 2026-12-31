@@ -98,6 +98,26 @@ sim/fly.sh 0 0 4.5
 
 開發板程式和假 server 照平常在主機上跑。[sim/measure.py](sim/measure.py) 量 Gazebo 的真值，[sim/recording_stats.py](sim/recording_stats.py) 從錄檔算實際頻率，[sim/landmark_error.py](sim/landmark_error.py) 用錄檔、假 server 的 log 和真值算座標誤差，[sim/record_scene.sh](sim/record_scene.sh) 錄好一個場景（錄好的清單在 [docs/recordings.md](docs/recordings.md)），[sim/capture_depth.py](sim/capture_depth.py) 存降採樣前的深度，[sim/depth_noise.py](sim/depth_noise.py) 算深度跳動多少。箱子位置的計算有測試，不用開模擬：`python3 sim/box_test.py`。
 
+### demo 備案視窗
+
+GTK UI 來不及時用：一個視窗顯示無人機朝下的即時畫面，疊上開發板的回答。先編好 `pc-release`，照上面開好模擬（demo 場景是 `sim/start.sh tainan_quake_yule`），開 `build/pc-release/dev_board config/dev_board.json`，用 `sim/fly.sh` 飛到要搜尋的地方上方 7.5 m，再開：
+
+```bash
+sim/operator_view.py
+```
+
+| 鍵 | 作用 |
+| --- | --- |
+| S | 推薦投放點（黃框） |
+| N | 換一個 |
+| G | 自動飛到推薦點，相機降到離地 4.5 m |
+| C | 確認正下方能不能投（綠框可以，紅框不行）。移動超過 0.5 m 或過了 10 秒就失效 |
+| Q | 關視窗。正在飛的會飛完再懸停 |
+
+- 它自己開假 server，不能跟真的 server 或另一個假 server 同時跑
+- G 不會避開建築，要從開闊的地方開始
+- 需要 GTK 3 的 Python 套件（Debian 是 `python3-gi`、`python3-gi-cairo`、`gir1.2-gtk-3.0`）
+
 ## 交叉編譯（H1V1）
 
 2026-11-24 用課程的工具鏈（GCC 10.4、glibc 2.35）編譯、在 qemu 跑過測試，還沒在板子上驗證。
