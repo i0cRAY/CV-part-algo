@@ -51,6 +51,9 @@ def suggestion_text(point):
             f"{'右邊' if right_m >= 0 else '左邊'} {abs(right_m):.1f} m")
 
 
+MANUAL_FAILED = "手動操控中斷："
+
+
 class OperatorState:
     def __init__(self):
         self.suggestion = None     # 找到的推薦（假 server 印的欄位）
@@ -75,6 +78,10 @@ class OperatorState:
         """key 是 s 推薦、n 換一個、g 飛過去、c 確認"""
         idle = self._server_error is None and not self.flying and self._waiting_since_s is None
         return idle and (key != "g" or self.suggestion is not None)
+
+    def can_steer(self):
+        """能不能手動操控。等開發板回答時也可以"""
+        return not self.flying
 
     def request(self, key, now_s):
         """送出推薦、換一個或確認"""
@@ -139,6 +146,14 @@ class OperatorState:
     def fly_ended(self, ok, last_line):
         self.flying = False
         self._message = "到了，按 C 確認" if ok else f"飛行失敗：{last_line}"
+
+    def manual_started(self):
+        if self._message.startswith(MANUAL_FAILED):
+            self._message = ""
+
+    def manual_ended(self, ok, last_line):
+        if not ok:
+            self._message = f"{MANUAL_FAILED}{last_line}"
 
     def server_ended(self, last_line):
         self._server_error = f"假 server 結束了：{last_line}"

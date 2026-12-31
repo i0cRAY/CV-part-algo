@@ -3,8 +3,9 @@
 
 用法：sim/operator_view.py [設定檔，預設 config/dev_board.json]
 先開 sim/start.sh、dev_board，用 sim/fly.sh 飛到要搜尋的地方上方 7.5 m，再開這個視窗。
-S 推薦、N 換一個、G 飛到推薦點、C 確認、Q 結束。
-它自己開假 server，所以不能跟真的 server 或另一個假 server 同時跑。G 不會避開建築。
+S 推薦、N 換一個、G 飛到推薦點、C 確認、Esc 結束。
+手動操控：方向鍵平移、Page Up／Page Down 升降、Q／E 左右轉，按住才動。第一次按要等約 2 秒接手。
+它自己開假 server，所以不能跟真的 server 或另一個假 server 同時跑。手動和 G 都不會避開建築。
 
 設計見 docs/superpowers/specs/2026-12-31-operator-view-design.md。框的位置用 Gazebo 的真實姿態算，
 換成真的 server 時要用 PX4 的位置重新投影（spec §8.5）。
@@ -25,6 +26,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
 from camera_feed import (  # noqa: E402
     IMAGE_HEIGHT, IMAGE_WIDTH, PictureQueue, Place, PoseHistory, checked_place, read_records, suggested_place, zone_corners)
+from manual_control import KEYS as STEERING_KEYS, LOWEST_AGL_M, may_descend, stick_from_keys  # noqa: E402
 from operator_state import OperatorState, fly_arguments  # noqa: E402
 from truth import project  # noqa: E402
 
@@ -39,7 +41,8 @@ TICK_MS = 100
 ZONE_M, OUTER_M = 1.0, 2.5  # 投放區，和加上外圈（spec §6.2）
 YELLOW, GREEN, RED = (1.0, 0.84, 0.0), (0.13, 0.78, 0.33), (0.92, 0.19, 0.19)
 COMMANDS = {"s": "suggest", "n": "next", "c": "check"}
-KEYS = (("s", "S 推薦"), ("n", "N 換一個"), ("g", "G 飛過去"), ("c", "C 確認"))
+ANSWER_KEYS = (("s", "S 推薦"), ("n", "N 換一個"), ("g", "G 飛過去"), ("c", "C 確認"))
+STEERING_TEXT = "手動：方向鍵 平移    PgUp／PgDn 升降    Q／E 左右轉"
 CSS = b"""
 .panel { background: #456779; padding: 10px; }
 .panel label { color: white; }
@@ -66,6 +69,9 @@ class OperatorView(Gtk.Window):
         self.suggested = None       # 推薦、確認的框在哪（Place）
         self.checked = None
         self.flight = None          # (fly.sh, 它的輸出檔)
+        self.next_flight = None     # 等手動操控交出控制後要飛的 fly.sh 參數
+        self.manual = None          # (manual.py, 它的輸出檔)
+        self.pressed = set()        # 按著的方向鍵
         self.closing = False
         self.camera = None
         self.temporary = tempfile.TemporaryDirectory(prefix="operator-view-")
@@ -74,6 +80,8 @@ class OperatorView(Gtk.Window):
                                        text=True, errors="replace")
         self.build()
         self.connect("key-press-event", self.on_key)
+        self.connect("key-release-event", self.on_key_release)
+        self.connect("focus-out-event", self.on_focus_out)
         self.connect("destroy", self.on_destroy)
         threading.Thread(target=self.read_server, daemon=True).start()
         threading.Thread(target=self.read_camera, daemon=True).start()
@@ -98,8 +106,10 @@ class OperatorView(Gtk.Window):
         self.message_label.get_style_context().add_class("message")
         self.keys_label = Gtk.Label()
         self.keys_label.get_style_context().add_class("keys")
-        panel.add(self.message_label)
-        panel.add(self.keys_label)
+        self.steering_label = Gtk.Label()
+        self.steering_label.get_style_context().add_class("keys")
+        for label in (self.message_label, self.keys_label, self.steering_label):
+            panel.add(label)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.pack_start(overlay, True, True, 0)
         box.pack_start(panel, False, False, 0)
@@ -159,10 +169,12 @@ class OperatorView(Gtk.Window):
         now_s = time.monotonic()
         latest = self.history.latest()
         self.state.tick(now_s, None if latest is None else latest[2])
-        if self.flight is not None and self.flight[0].poll() is not None:
-            process, output = self.flight
-            self.flight = None
-            self.state.fly_ended(process.returncode == 0, last_line(Path(output).read_text(errors="replace")))
+        self.steer()
+        self.flight = self.check_ended(self.flight, self.state.fly_ended)
+        self.manual = self.check_ended(self.manual, self.state.manual_ended)
+        if self.next_flight is not None and self.manual is None:
+            self.flight = self.start_control([ROOT / "sim/fly.sh", *self.next_flight], subprocess.DEVNULL)
+            self.next_flight = None
         if self.image is not None and now_s - self.image_at_s > IMAGE_TIMEOUT_S:
             self.image = None  # 不停在舊畫面
         self.refresh()
@@ -171,8 +183,9 @@ class OperatorView(Gtk.Window):
     def refresh(self):
         self.message_label.set_text(self.state.message)
         self.keys_label.set_markup("    ".join(
-            text if self.state.can(key) else f'<span alpha="40%">{text}</span>' for key, text in KEYS) + "    Q 結束")
+            text if self.state.can(key) else f'<span alpha="40%">{text}</span>' for key, text in ANSWER_KEYS) + "    Esc 結束")
         agl_m = self.state.agl_m
+        self.steering_label.set_markup(self.steering_text(agl_m))
         self.show_badge(self.height_label, None if agl_m is None else f"高度 {agl_m:.1f} m")
         warnings = ["沒有畫面" if self.image is None else None, self.state.board_warning]
         self.show_badge(self.warning_label, "\n".join(filter(None, warnings)))
@@ -183,16 +196,61 @@ class OperatorView(Gtk.Window):
         label.set_text(text or "")
         label.set_visible(bool(text))
 
+    def steering_text(self, agl_m):
+        if not self.state.can_steer():
+            return f'<span alpha="40%">{STEERING_TEXT}</span>'
+        if "Page_Down" in self.pressed and not may_descend(agl_m):
+            return f"離地 {LOWEST_AGL_M} m 以下或量不到高度，不能再下降"
+        if self.manual is not None and not Path(self.manual[1]).stat().st_size:
+            return "手動：接手中…"
+        return STEERING_TEXT
+
+    @staticmethod
+    def key_name(event):
+        return Gdk.keyval_name(Gdk.keyval_to_lower(event.keyval))
+
     def on_key(self, _, event):
-        key = chr(Gdk.keyval_to_unicode(event.keyval)).lower()
-        if key == "q":
+        key = self.key_name(event)
+        if key == "Escape":
             self.close()
-        elif key in dict(KEYS) and self.state.can(key):
+        elif key in STEERING_KEYS and self.state.can_steer():
+            if self.manual is None and key not in self.pressed:  # 按住時會一直重複送，失敗後不要一直重試
+                self.manual = self.start_control(
+                    ["docker", "exec", "-i", CONTAINER, "python3", ROOT / "sim/manual.py"], subprocess.PIPE)
+                self.state.manual_started()
+            self.pressed.add(key)
+        elif key in dict(ANSWER_KEYS) and self.state.can(key):
             if key == "g":
                 self.fly()
             else:
                 self.ask(key)
             self.refresh()
+        return True
+
+    def on_key_release(self, _, event):
+        self.pressed.discard(self.key_name(event))
+        return True
+
+    def on_focus_out(self, *_):
+        self.pressed.clear()  # 切到別的視窗後收不到放開
+
+    def steer(self):
+        """每 0.1 秒把按鍵狀態送給 manual.py，沒按也要送"""
+        if self.manual is None or self.manual[0].stdin.closed:
+            return
+        try:
+            self.manual[0].stdin.write((" ".join(map(str, stick_from_keys(self.pressed, self.state.agl_m))) + "\n").encode())
+        except OSError:
+            pass  # manual.py 剛結束，on_tick 會顯示原因
+
+    def release_manual(self):
+        """manual.py 看到 stdin 關掉就切回懸停並結束"""
+        self.pressed.clear()
+        if self.manual is not None:
+            try:
+                self.manual[0].stdin.close()
+            except OSError:
+                pass
 
     def ask(self, key):
         self.state.request(key, time.monotonic())
@@ -203,13 +261,27 @@ class OperatorView(Gtk.Window):
             pass  # 假 server 剛結束，read_server 會顯示原因
 
     def fly(self):
-        # 輸出寫到檔案，視窗關掉也不停它、不刪檔案：用 pipe 的話視窗先關，fly.py 印字會失敗，
-        # 來不及切回懸停，PX4 收不到設定點就會自己返航
-        with tempfile.NamedTemporaryFile("w", prefix="operator-view-fly-", suffix=".log", delete=False) as output:
-            process = subprocess.Popen([ROOT / "sim/fly.sh", *fly_arguments(self.state.suggestion)], stdin=subprocess.DEVNULL,
-                                       stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
-        self.flight = (process, output.name)
+        self.next_flight = fly_arguments(self.state.suggestion)  # 手動操控交出控制後，on_tick 才開始飛
+        self.release_manual()
         self.state.fly_started()
+
+    @staticmethod
+    def start_control(command, stdin):
+        """開一支控制無人機的程式，回 (程式, 輸出檔)。輸出寫到檔案，視窗關掉也不停它、不刪檔案：用 pipe 的話視窗先關，
+        它印字會失敗，來不及切回懸停，PX4 收不到設定點就會自己返航"""
+        with tempfile.NamedTemporaryFile("w", prefix="operator-view-fly-", suffix=".log", delete=False) as output:
+            # bufsize=0：不然程式先結束時，留在緩衝裡的按鍵狀態寫不出去，會冒出 BrokenPipeError
+            process = subprocess.Popen(command, stdin=stdin, stdout=output, stderr=subprocess.STDOUT, bufsize=0,
+                                       start_new_session=True)
+        return process, output.name
+
+    @staticmethod
+    def check_ended(running, report):
+        """程式結束了就用 report(成功沒有, 最後一行) 回報，回 None；還在跑就原樣回傳"""
+        if running is None or running[0].poll() is None:
+            return running
+        report(running[0].returncode == 0, last_line(Path(running[1]).read_text(errors="replace")))
+        return None
 
     def on_draw(self, canvas, context):
         width, height = canvas.get_allocated_width(), canvas.get_allocated_height()
@@ -258,6 +330,7 @@ class OperatorView(Gtk.Window):
 
     def on_destroy(self, _):
         self.closing = True
+        self.release_manual()
         self.server.terminate()
         self.server.wait()
         if self.camera is not None:

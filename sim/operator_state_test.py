@@ -143,6 +143,26 @@ class Flight(unittest.TestCase):
         self.state.fly_ended(False, "PX4 沒有接受 MAV_CMD_DO_SET_MODE")
         self.assertEqual(self.state.message, "飛行失敗：PX4 沒有接受 MAV_CMD_DO_SET_MODE")
 
+    def test_can_steer_except_while_flying(self):
+        self.assertTrue(self.state.can_steer())
+        self.state.request("s", 1.0)
+        self.assertTrue(self.state.can_steer())
+        self.state.fly_started()
+        self.assertFalse(self.state.can_steer())
+
+    def test_manual_failure_shows_the_last_line(self):
+        self.state.manual_ended(True, "已切回懸停")
+        self.assertEqual(self.state.message, "可以投")  # 正常結束不蓋掉回答
+        self.state.manual_ended(False, "還在地上")
+        self.assertEqual(self.state.message, "手動操控中斷：還在地上")
+
+    def test_taking_over_again_clears_only_the_old_failure(self):
+        self.state.manual_started()
+        self.assertEqual(self.state.message, "可以投")
+        self.state.manual_ended(False, "還在地上")
+        self.state.manual_started()
+        self.assertEqual(self.state.message, "")
+
     def test_flight_height_follows_the_ground(self):
         # 起飛點的地面在 PX4 原點下方 0.24 m，相機要在推薦點的地面上方 4.5 m
         self.assertEqual(fly_arguments({"north_m": "1", "east_m": "-2", "down_m": "0.240"}), ["1.000", "-2.000", "4.500"])
