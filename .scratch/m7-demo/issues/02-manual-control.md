@@ -1,6 +1,7 @@
 # 02: 備案視窗加上手動操控
 
 Status: ready-for-agent
+Closed: 2026-12-31
 Category: enhancement
 
 **為什麼：** 01 只能自動飛。demo 想表現「人在操作、開發板輔助」，要能手動飛到災區上方找位置，再請開發板推薦。
@@ -41,3 +42,7 @@ Category: enhancement
 - 閒置約 30 秒後交還控制，之後 `sim/fly.sh` 正常；手動中執行 `sim/fly.sh` 會被擋下來
 - 第一輪試飛按 E 右轉時多平移了約 3 m，軌跡跟「↑ 被按著」一樣，之後 3 輪沒有重現。測試視窗會搶鍵盤焦點，推測是當時有人在用鍵盤，沒有證實
 - 沒有實測：撞到東西時設定點不超前（只有單元測試）；按鍵是程式產生的 GTK 事件，不是真的用手按
+
+### 2026-12-31：關閉
+
+Merged in https://github.com/i0cRAY/CV-part-algo/pull/35.
