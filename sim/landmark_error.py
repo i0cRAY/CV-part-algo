@@ -20,7 +20,7 @@ import statistics
 import sys
 
 from recording import ATTITUDE, POSITION, read_recording
-from truth import HFOV, MAX_GAP_MS, Truth, lerp, pixel_ray
+from truth import HFOV, MAX_GAP_MS, Truth, lerp, pixel_ray, project
 
 RGB_WIDTH, RGB_HEIGHT = 640, 480
 # car_cabin：世界座標 (−2.42, −3.02, 0.95)，1.10 × 1.15 × 0.45 m（rescue_lesson4.sdf）
@@ -38,14 +38,6 @@ def lerp_angles(samples, times, t):
         return None
     a = (t - times[i - 1]) / (times[i] - times[i - 1])
     return [x + a * math.remainder(y - x, 2 * math.pi) for x, y in zip(samples[i - 1], samples[i])]
-
-
-def project(eye, axes, point, width, height):
-    """世界座標的點 → 影像座標（像素中心是 +0.5）和沿光軸的深度"""
-    focal = width / 2 / math.tan(HFOV / 2)
-    d = [p - e for p, e in zip(point, eye)]
-    ahead, left, up = (sum(a * b for a, b in zip(axis, d)) for axis in axes)
-    return width / 2 - focal * left / ahead, height / 2 - focal * up / ahead, ahead
 
 
 def cabin_in_view(eye, axes, width, height):
