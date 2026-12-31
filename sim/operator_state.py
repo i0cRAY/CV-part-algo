@@ -50,6 +50,7 @@ def suggestion_text(point):
     return (f"推薦：{'前方' if forward_m >= 0 else '後方'} {abs(forward_m):.1f} m、"
             f"{'右邊' if right_m >= 0 else '左邊'} {abs(right_m):.1f} m")
 
+
 MANUAL_FAILED = "手動操控中斷："
 
 
