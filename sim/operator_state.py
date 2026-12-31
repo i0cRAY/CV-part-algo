@@ -76,6 +76,10 @@ class OperatorState:
         idle = self._server_error is None and not self.flying and self._waiting_since_s is None
         return idle and (key != "g" or self.suggestion is not None)
 
+    def can_steer(self):
+        """能不能手動操控。等開發板回答時也可以"""
+        return not self.flying
+
     def request(self, key, now_s):
         """送出推薦、換一個或確認"""
         self._waiting_since_s, self._request_id = now_s, None
@@ -139,6 +143,10 @@ class OperatorState:
     def fly_ended(self, ok, last_line):
         self.flying = False
         self._message = "到了，按 C 確認" if ok else f"飛行失敗：{last_line}"
+
+    def manual_ended(self, ok, last_line):
+        if not ok:
+            self._message = f"手動操控中斷：{last_line}"
 
     def server_ended(self, last_line):
         self._server_error = f"假 server 結束了：{last_line}"

@@ -8,9 +8,10 @@
   --speed：從現在的位置等速直線飛到目標（量移動中的座標誤差，M3 02），要先在空中，不經過巡航高度。
 
 座標是 PX4 的 NED，原點是起飛點：north = Gazebo 世界 +Y，east = 世界 +X。高度假設目標的地面跟起飛點一樣高。
-跟 server 用同一個 port 14540，不能同時跑。
+跟 server 用同一個 port 14540，不能同時跑。manual.py（手動操控）也用這裡的函式。
 """
 import argparse
+import fcntl
 import math
 import sys
 import time
@@ -29,6 +30,13 @@ IGNORE_ALL_BUT_POSITION_VELOCITY_YAW = 0b100111000000
 ACCELERATION_MPS2 = 0.5  # --speed 起步和煞車的加速度。實測傾角最大 4.6～5.1°，在 tilted 的 5° 邊緣，不能再大
 PX4_OFFBOARD = 6
 PX4_AUTO, PX4_AUTO_LOITER = 4, 3
+
+# port 14540 可以被兩支程式重複綁，不會報錯，兩邊會一起對無人機下指令，所以用檔案鎖擋。程式結束時自動放開
+control_lock = open("/tmp/rescue-control.lock", "w")
+try:
+    fcntl.flock(control_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit("另一支程式正在控制無人機（fly.py 或備案視窗的手動操控），等它結束再試")
 
 link = mavutil.mavlink_connection("udpin:0.0.0.0:14540", source_system=245)
 state = {}
@@ -183,4 +191,5 @@ def main():
     print("到了，懸停中", flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()
