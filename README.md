@@ -112,6 +112,16 @@ GTK UI 來不及時用：一個視窗顯示無人機朝下的即時畫面，疊�
 sim/operator_view.py
 ```
 
+畫面預設直接從容器讀，不壓縮。加 `--gstreamer` 改用 GStreamer（H.264＋RTP＋UDP）傳，框一樣對得準。第一次用之前要重建 image（只多裝兩個套件，PX4 不用重編），再重開模擬：
+
+```bash
+docker build -t rescue-px4 sim
+```
+
+```bash
+sim/operator_view.py --gstreamer
+```
+
 | 鍵 | 作用 |
 | --- | --- |
 | S | 推薦投放點（黃框） |
@@ -130,6 +140,7 @@ sim/operator_view.py
 - 手動移動後先停穩，再按 S 或 C，不然會回答機身太斜或還在移動
 - 離地 3.5 m 以下（開發板量的）或量不到高度時，不能再手動下降
 - 手動接手的期間不能用 `sim/fly.sh`，會被擋下來
+- `--gstreamer` 只有影像走網路，無人機的姿態還是從容器讀，所以視窗要跟模擬在同一台電腦
 - 需要 GTK 3 的 Python 套件（Debian 是 `python3-gi`、`python3-gi-cairo`、`gir1.2-gtk-3.0`）
 
 ## 交叉編譯（H1V1）

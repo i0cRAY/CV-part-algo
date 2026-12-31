@@ -308,5 +308,55 @@ class Drop(unittest.TestCase):
         self.assertTrue(self.state.can("s"))
 
 
+class Guide(unittest.TestCase):
+    """面板提示下一步按什麼、確認還有效幾秒（M7 04）"""
+
+    def setUp(self):
+        self.state = OperatorState()
+        self.state.tick(0.0, (0.0, 0.0, 5.0))
+
+    def test_follows_the_steps(self):
+        self.assertEqual(self.state.next_key(), "s")
+        ask(self.state, "s", NOT_FOUND)
+        self.assertEqual(self.state.next_key(), "s")
+        ask(self.state, "s", FOUND, request_id=1)
+        self.assertEqual(self.state.next_key(), "g")
+        self.state.fly_started()
+        self.assertIsNone(self.state.next_key())
+        self.state.fly_ended(True, "")
+        self.assertEqual(self.state.next_key(), "c")
+        ask(self.state, "c", CHECK_OK, request_id=2)
+        self.assertEqual(self.state.next_key(), "d")
+        self.state.drop_started()
+        self.state.drop_ended(True, "")
+        self.assertIsNone(self.state.next_key())
+
+    def test_bad_check_suggests_another_place(self):
+        ask(self.state, "s", FOUND)
+        self.state.fly_started()
+        self.state.fly_ended(True, "")
+        ask(self.state, "c", CHECK_BAD, request_id=1)
+        self.assertEqual(self.state.next_key(), "n")
+
+    def test_failed_flight_flies_again(self):
+        ask(self.state, "s", FOUND)
+        self.state.fly_started()
+        self.state.fly_ended(False, "PX4 拒絕")
+        self.assertEqual(self.state.next_key(), "g")
+
+    def test_expired_check_checks_again(self):
+        ask(self.state, "s", FOUND)
+        self.state.fly_started()
+        self.state.fly_ended(True, "")
+        ask(self.state, "c", CHECK_OK, request_id=1)
+        self.state.tick(10.1, (0.0, 0.0, 5.0))
+        self.assertEqual(self.state.next_key(), "c")
+
+    def test_seconds_left(self):
+        self.assertIsNone(self.state.check_left_s(0.0))
+        ask(self.state, "c", CHECK_OK, now_s=2.0)
+        self.assertEqual(self.state.check_left_s(5.0), 7.0)
+
+
 if __name__ == "__main__":
     unittest.main()

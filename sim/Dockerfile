@@ -35,3 +35,6 @@ RUN cd /opt/rescue && git fetch -q --depth 1 origin $RESCUE_COMMIT && git checko
 # 清掉 rescue-gz 設的路徑：PX4 的 gz_env.sh 會接在後面，舊的模型會先被找到
 ENV GZ_SIM_RESOURCE_PATH=
 WORKDIR /opt/px4
+
+# camera_stream.py --rtp 用 Python 開 GStreamer 傳彩色畫面（M7 04）。放最後，加套件時不用重編 PX4
+RUN apt-get update && apt-get install -y --no-install-recommends python3-gi gir1.2-gstreamer-1.0 && rm -rf /var/lib/apt/lists/*
