@@ -62,6 +62,7 @@ class OperatorState:
         self._message = "按 S 推薦"
         self.board_warning = None
         self.flying = False
+        self._arrived = False      # 已經用 G 飛到現在的推薦點
         self.dropping = False
         self._dropped = False      # 箱子已經投了，沒有第二個
         self._server_error = None  # 假 server 結束的原因，之後不會被別的訊息蓋掉
@@ -86,6 +87,22 @@ class OperatorState:
             return idle and not self._dropped and self.check is not None and self.check["ok"] == "true"
         return idle
 
+    def next_key(self):
+        """照流程接下來按哪個鍵，在忙或已經投放時是 None。只是提示，別的鍵一樣能按"""
+        if self._dropped:
+            return None
+        if self.check is not None:
+            key = "d" if self.check["ok"] == "true" else "s" if self.suggestion is None else "n"
+        elif self.suggestion is None:
+            key = "s"
+        else:
+            key = "c" if self._arrived else "g"
+        return key if self.can(key) else None
+
+    def check_left_s(self, now_s):
+        """確認的結果還有效幾秒，沒有結果時是 None"""
+        return None if self.check is None else max(0.0, CHECK_VALID_S - (now_s - self._checked_at[0]))
+
     def can_steer(self):
         """能不能手動操控。等開發板回答時也可以"""
         return not self.flying and not self.dropping
@@ -106,6 +123,7 @@ class OperatorState:
         self.check = None
         if key != "c":
             self.suggestion = None
+            self._arrived = False
         self._message = "確認中…" if key == "c" else "找投放點中…"
 
     def on_line(self, line, now_s):
@@ -158,11 +176,13 @@ class OperatorState:
 
     def fly_started(self):
         self.flying = True
+        self._arrived = False
         self.check = None
         self._message = "飛往推薦點…"
 
     def fly_ended(self, ok, last_line):
         self.flying = False
+        self._arrived = ok
         self._message = "到了，按 C 確認" if ok else f"飛行失敗：{last_line}"
 
     def drop_started(self):
@@ -189,5 +209,5 @@ class OperatorState:
     def reset(self):
         """模擬重開：舊的位置和結果都不能用了"""
         self.suggestion = self.check = self._waiting_since_s = None
-        self._dropped = False
+        self._dropped = self._arrived = False
         self._message = "模擬重開了，按 S 推薦"

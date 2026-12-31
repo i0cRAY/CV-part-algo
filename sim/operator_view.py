@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """demo 備案視窗：GTK UI 來不及時用（M7 01）。顯示無人機朝下的即時畫面，疊上開發板的回答，用鍵盤操作。
 
-用法：sim/operator_view.py [設定檔，預設 config/dev_board.json]
+用法：sim/operator_view.py [--gstreamer] [設定檔，預設 config/dev_board.json]
+--gstreamer：彩色畫面改用 H.264＋RTP 傳（M7 04），預設是不壓縮、直接從 docker exec 的 stdout 讀。
 先開 sim/start.sh、dev_board，用 sim/fly.sh 飛到要搜尋的地方上方 7.5 m，再開這個視窗。
 S 推薦、N 換一個、G 飛到推薦點、C 確認、D 投放（綠框還在時）、Esc 結束。
 手動操控：方向鍵平移、R／F（或 Page Up／Page Down）升降、Q／E 左右轉，按住才動。第一次按要等約 2 秒接手。
@@ -10,6 +11,7 @@ S 推薦、N 換一個、G 飛到推薦點、C 確認、D 投放（綠框還在�
 設計見 docs/superpowers/specs/2026-12-31-operator-view-design.md。框的位置用 Gazebo 的真實姿態算，
 換成真的 server 時要用 PX4 的位置重新投影（spec §8.5）。
 """
+import argparse
 import subprocess
 import sys
 import tempfile
@@ -27,29 +29,26 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 from camera_feed import (  # noqa: E402
     IMAGE_HEIGHT, IMAGE_WIDTH, PictureQueue, Place, PoseHistory, checked_place, read_records, suggested_place, zone_corners)
 from manual_control import KEYS as STEERING_KEYS, LOWEST_AGL_M, may_descend, stick_from_keys, wants_descent  # noqa: E402
+from operator_panel import CSS, STEPS, Panel, SplitView, label  # noqa: E402
 from operator_state import OperatorState, fly_arguments  # noqa: E402
 from truth import project  # noqa: E402
+from video_stream import VideoReceiver, full_sim_ms, gstreamer  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 FAKE_SERVER = ROOT / "build/pc-release/fake_server"
 CONTAINER = "rescue-px4"
 
-WINDOW_SIZE = (960, 810)  # 一開始的大小：影像放大 1.5 倍，加上下面的文字
+WINDOW_SIZE = (1320, 720)  # 一開始的大小：影像放大 1.5 倍，右邊是面板
 IMAGE_TIMEOUT_S = 1
 RECONNECT_S = 2
+CAMERA_STOP_S = 1
 TICK_MS = 100
+CENTRE_RADIUS = 14
 ZONE_M, OUTER_M = 1.0, 2.5  # 投放區，和加上外圈（spec §6.2）
+NO_PICTURE = (0.82, 0.86, 0.89)
 YELLOW, GREEN, RED = (1.0, 0.84, 0.0), (0.13, 0.78, 0.33), (0.92, 0.19, 0.19)
 COMMANDS = {"s": "suggest", "n": "next", "c": "check"}
-ANSWER_KEYS = (("s", "S 推薦"), ("n", "N 換一個"), ("g", "G 飛過去"), ("c", "C 確認"), ("d", "D 投放"))
-STEERING_TEXT = "手動：方向鍵 平移    R／F 升降    Q／E 左右轉"
-CSS = b"""
-.panel { background: #456779; padding: 10px; }
-.panel label { color: white; }
-.message { font-size: 22px; font-weight: bold; }
-.keys { font-size: 16px; }
-.badge { background: rgba(20, 30, 38, 0.75); color: white; font-size: 18px; padding: 6px 12px; }
-"""
+STEERING_TEXT = "手動操控：按住才動，放開就停。Q／E 是左右轉"
 
 
 def last_line(text):
@@ -58,9 +57,11 @@ def last_line(text):
 
 
 class OperatorView(Gtk.Window):
-    def __init__(self, config):
+    def __init__(self, config, use_gstreamer=False):
         super().__init__(title="開發板操作畫面（模擬）")
         self.set_default_size(*WINDOW_SIZE)
+        self.use_gstreamer = use_gstreamer
+        self.camera_error = ""      # camera_stream.py 結束時的原因
         self.state = OperatorState()
         self.history = PoseHistory()
         self.pictures = PictureQueue()
@@ -85,7 +86,8 @@ class OperatorView(Gtk.Window):
         self.connect("focus-out-event", self.on_focus_out)
         self.connect("destroy", self.on_destroy)
         threading.Thread(target=self.read_server, daemon=True).start()
-        threading.Thread(target=self.read_camera, daemon=True).start()
+        self.camera_thread = threading.Thread(target=self.read_camera, daemon=True)
+        self.camera_thread.start()
         GLib.timeout_add(TICK_MS, self.on_tick)
         self.on_tick()
 
@@ -94,34 +96,15 @@ class OperatorView(Gtk.Window):
         style.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.canvas = Gtk.DrawingArea()
-        self.canvas.set_size_request(IMAGE_WIDTH, IMAGE_HEIGHT)
         self.canvas.connect("draw", self.on_draw)
         overlay = Gtk.Overlay()
         overlay.add(self.canvas)
-        self.height_label = self.badge(overlay, Gtk.Align.START, Gtk.Align.START)
-        self.warning_label = self.badge(overlay, Gtk.Align.CENTER, Gtk.Align.CENTER)
-
-        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        panel.get_style_context().add_class("panel")
-        self.message_label = Gtk.Label(wrap=True)
-        self.message_label.get_style_context().add_class("message")
-        self.keys_label = Gtk.Label()
-        self.keys_label.get_style_context().add_class("keys")
-        self.steering_label = Gtk.Label()
-        self.steering_label.get_style_context().add_class("keys")
-        for label in (self.message_label, self.keys_label, self.steering_label):
-            panel.add(label)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box.pack_start(overlay, True, True, 0)
-        box.pack_start(panel, False, False, 0)
-        self.add(box)
-
-    @staticmethod
-    def badge(overlay, horizontal, vertical):
-        label = Gtk.Label(halign=horizontal, valign=vertical, margin=10, no_show_all=True)
-        label.get_style_context().add_class("badge")
-        overlay.add_overlay(label)
-        return label
+        self.notice = label("notice", halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, wrap=True, max_width_chars=30,
+                            justify=Gtk.Justification.CENTER, no_show_all=True)
+        overlay.add_overlay(self.notice)
+        self.panel = Panel()
+        self.get_style_context().add_class("view")
+        self.add(SplitView(overlay, self.panel))
 
     # ---- 背景執行緒：只讀資料，用 idle_add 交給主執行緒
 
@@ -133,15 +116,24 @@ class OperatorView(Gtk.Window):
         GLib.idle_add(self.on_server_end, last_line(last))
 
     def read_camera(self):
+        errors = Path(self.temporary.name) / "camera_stream.log"
         while not self.closing:
+            receiver = VideoReceiver(lambda picture: GLib.idle_add(self.on_stream_picture, picture)) if self.use_gstreamer else None
             # -i：視窗關掉時 stdin 跟著關，容器裡的程式才會結束
-            self.camera = subprocess.Popen(["docker", "exec", "-i", CONTAINER, "python3", ROOT / "sim/camera_stream.py"],
-                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            command = ["docker", "exec", "-i", CONTAINER, "python3", ROOT / "sim/camera_stream.py"]
+            if receiver is not None:
+                command += ["--rtp", f"127.0.0.1:{receiver.port}"]  # 容器用主機的網路（sim/start.sh）
+            with open(errors, "w") as error_file:
+                self.camera = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=error_file)
             for kind, values in read_records(self.camera.stdout):
                 GLib.idle_add(self.on_pose if kind == "P" else self.pictures.add, values)
             self.camera.kill()
             self.camera.wait()
-            time.sleep(RECONNECT_S)
+            if receiver is not None:
+                receiver.close()
+            if not self.closing:
+                self.camera_error = last_line(errors.read_text(errors="replace"))
+                time.sleep(RECONNECT_S)
 
     # ---- 主執行緒
 
@@ -158,12 +150,16 @@ class OperatorView(Gtk.Window):
         self.state.server_ended(line)
         self.refresh()
 
+    def on_stream_picture(self, picture):
+        near_ms = self.history.times[-1] if self.history.times else None
+        self.pictures.add((full_sim_ms(picture[0], near_ms), *picture[1:]))
+
     def on_pose(self, row):
         if self.history.add(row):
             self.state.reset()
         image = self.pictures.newest_ready(self.history)
         if image is not None:
-            self.image, self.image_at_s = image, time.monotonic()
+            self.image, self.image_at_s, self.camera_error = image, time.monotonic(), ""
             self.canvas.queue_draw()
 
     def on_tick(self):
@@ -185,28 +181,20 @@ class OperatorView(Gtk.Window):
         return True
 
     def refresh(self):
-        self.message_label.set_text(self.state.message)
-        self.keys_label.set_markup("    ".join(
-            text if self.state.can(key) else f'<span alpha="40%">{text}</span>' for key, text in ANSWER_KEYS) + "    Esc 結束")
-        agl_m = self.state.agl_m
-        self.steering_label.set_markup(self.steering_text(agl_m))
-        self.show_badge(self.height_label, None if agl_m is None else f"高度 {agl_m:.1f} m")
-        warnings = ["沒有畫面" if self.image is None else None, self.state.board_warning]
-        self.show_badge(self.warning_label, "\n".join(filter(None, warnings)))
+        source = "H.264" if self.use_gstreamer else "沒壓縮"
+        self.panel.show_state(self.state, time.monotonic(), self.pressed, self.steering_text(self.state.agl_m),
+                              None if self.image is None else source)
+        no_picture = None if self.image is not None else "\n".join(filter(None, ["沒有畫面", self.camera_error]))
+        notice = "\n".join(filter(None, [no_picture, self.state.board_warning]))
+        self.notice.set_text(notice)
+        self.notice.set_visible(bool(notice))
         self.canvas.queue_draw()
 
-    @staticmethod
-    def show_badge(label, text):
-        label.set_text(text or "")
-        label.set_visible(bool(text))
-
     def steering_text(self, agl_m):
-        if not self.state.can_steer():
-            return f'<span alpha="40%">{STEERING_TEXT}</span>'
         if wants_descent(self.pressed) and not may_descend(agl_m):
             return f"離地 {LOWEST_AGL_M} m 以下或量不到高度，不能再下降"
         if self.manual is not None and not Path(self.manual[1]).stat().st_size:
-            return "手動：接手中…"
+            return "接手中…"
         return STEERING_TEXT
 
     @staticmethod
@@ -224,7 +212,7 @@ class OperatorView(Gtk.Window):
                 self.state.manual_started()
             self.pressed.add(key)
             self.state.steered()
-        elif key in dict(ANSWER_KEYS) and self.state.can(key):
+        elif key in dict(STEPS) and self.state.can(key):
             if key == "g":
                 self.fly()
             elif key == "d":
@@ -296,13 +284,13 @@ class OperatorView(Gtk.Window):
 
     def on_draw(self, canvas, context):
         width, height = canvas.get_allocated_width(), canvas.get_allocated_height()
-        context.set_source_rgb(0.1, 0.13, 0.16)
+        context.set_source_rgb(*NO_PICTURE)
         context.paint()
         if self.image is None:
             return
         sim_ms, image_width, image_height, data = self.image
-        scale = min(width / image_width, height / image_height)
-        context.translate((width - image_width * scale) / 2, (height - image_height * scale) / 2)
+        # 畫布已經是 4:3（SplitView），差不到 1 個像素，用大的那個比例蓋滿
+        scale = max(width / image_width, height / image_height)
         context.scale(scale, scale)
         context.rectangle(0, 0, image_width, image_height)
         context.clip()
@@ -336,8 +324,9 @@ class OperatorView(Gtk.Window):
             context.close_path()
             context.stroke()
         u, v, _ = project(eye, axes, centre, IMAGE_WIDTH, IMAGE_HEIGHT)
-        context.arc(u, v, 6, 0, 6.2832)
-        context.fill()
+        context.set_line_width(2)
+        context.arc(u, v, CENTRE_RADIUS, 0, 6.2832)  # 空心的：箱子落在中心，畫實心會蓋住它
+        context.stroke()
 
     def on_destroy(self, _):
         self.closing = True
@@ -346,21 +335,28 @@ class OperatorView(Gtk.Window):
         self.server.wait()
         if self.camera is not None:
             self.camera.kill()
+        self.camera_thread.join(CAMERA_STOP_S)  # 讓 GStreamer 先收掉
         self.temporary.cleanup()
         Gtk.main_quit()
 
 
 def main():
-    if len(sys.argv) > 2 or sys.argv[1:] in (["-h"], ["--help"]):
-        sys.exit(__doc__)
-    config = Path(sys.argv[1]) if len(sys.argv) == 2 else ROOT / "config/dev_board.json"
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--gstreamer", action="store_true", help="彩色畫面用 GStreamer 傳")
+    parser.add_argument("config", nargs="?", type=Path, default=ROOT / "config/dev_board.json", help="設定檔")
+    arguments = parser.parse_args()
     if not FAKE_SERVER.exists():
         sys.exit("pc-release 還沒編（README「編譯與測試」一節）")
-    if not config.exists():
-        sys.exit(f"找不到設定檔 {config}")
+    if not arguments.config.exists():
+        sys.exit(f"找不到設定檔 {arguments.config}")
+    if arguments.gstreamer:
+        try:
+            gstreamer()
+        except (ImportError, ValueError) as error:
+            sys.exit(f"沒有 GStreamer 的 Python 套件（{error}）")
     if not subprocess.run(["docker", "ps", "-q", "-f", f"name=^{CONTAINER}$"], capture_output=True).stdout:
         sys.exit("模擬還沒開，先執行 sim/start.sh")
-    OperatorView(config).show_all()
+    OperatorView(arguments.config, arguments.gstreamer).show_all()
     Gtk.main()
 
 
