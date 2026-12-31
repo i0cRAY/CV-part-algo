@@ -217,6 +217,7 @@ class OperatorView(Gtk.Window):
             if self.manual is None and key not in self.pressed:  # 按住時會一直重複送，失敗後不要一直重試
                 self.manual = self.start_control(
                     ["docker", "exec", "-i", CONTAINER, "python3", ROOT / "sim/manual.py"], subprocess.PIPE)
+                self.state.manual_started()
             self.pressed.add(key)
         elif key in dict(ANSWER_KEYS) and self.state.can(key):
             if key == "g":

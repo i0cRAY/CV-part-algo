@@ -50,6 +50,8 @@ def suggestion_text(point):
     return (f"推薦：{'前方' if forward_m >= 0 else '後方'} {abs(forward_m):.1f} m、"
             f"{'右邊' if right_m >= 0 else '左邊'} {abs(right_m):.1f} m")
 
+MANUAL_FAILED = "手動操控中斷："
+
 
 class OperatorState:
     def __init__(self):
@@ -144,9 +146,13 @@ class OperatorState:
         self.flying = False
         self._message = "到了，按 C 確認" if ok else f"飛行失敗：{last_line}"
 
+    def manual_started(self):
+        if self._message.startswith(MANUAL_FAILED):
+            self._message = ""
+
     def manual_ended(self, ok, last_line):
         if not ok:
-            self._message = f"手動操控中斷：{last_line}"
+            self._message = f"{MANUAL_FAILED}{last_line}"
 
     def server_ended(self, last_line):
         self._server_error = f"假 server 結束了：{last_line}"

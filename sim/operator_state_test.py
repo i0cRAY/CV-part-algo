@@ -156,6 +156,13 @@ class Flight(unittest.TestCase):
         self.state.manual_ended(False, "還在地上")
         self.assertEqual(self.state.message, "手動操控中斷：還在地上")
 
+    def test_taking_over_again_clears_only_the_old_failure(self):
+        self.state.manual_started()
+        self.assertEqual(self.state.message, "可以投")
+        self.state.manual_ended(False, "還在地上")
+        self.state.manual_started()
+        self.assertEqual(self.state.message, "")
+
     def test_flight_height_follows_the_ground(self):
         # 起飛點的地面在 PX4 原點下方 0.24 m，相機要在推薦點的地面上方 4.5 m
         self.assertEqual(fly_arguments({"north_m": "1", "east_m": "-2", "down_m": "0.240"}), ["1.000", "-2.000", "4.500"])
