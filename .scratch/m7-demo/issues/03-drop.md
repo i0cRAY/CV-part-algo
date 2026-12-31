@@ -1,6 +1,7 @@
 # 03: 備案視窗加上投放和 R／F 升降
 
 Status: ready-for-agent
+Closed: 2026-12-31
 Category: enhancement
 
 **為什麼：** 01、02 只做到確認。模擬的機型 `x500_rescue_grip` 本來就掛著物資箱，加上投放，demo 才能完整走完「推薦 → 飛過去 → 確認 → 投放」。另外使用者的鍵盤沒有 Page Up／Page Down，升降要有別的鍵。
@@ -36,3 +37,7 @@ Category: enhancement
 - 投過以後關視窗再開，按 D 會顯示「投放失敗：箱子已經不在機身上，要再投得重開模擬」
 - R、F 各按 2 秒，上升和下降都約 1 m
 - 沒有實測：「箱子沒有往下掉」「找不到物資箱」這兩種失敗，模擬重開後再投；按鍵是程式產生的 GTK 事件，不是真的用手按
+
+### 2026-12-31：關閉
+
+Merged in https://github.com/i0cRAY/CV-part-algo/pull/36.
