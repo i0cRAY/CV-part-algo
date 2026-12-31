@@ -3,8 +3,8 @@
 
 用法：sim/operator_view.py [設定檔，預設 config/dev_board.json]
 先開 sim/start.sh、dev_board，用 sim/fly.sh 飛到要搜尋的地方上方 7.5 m，再開這個視窗。
-S 推薦、N 換一個、G 飛到推薦點、C 確認、Esc 結束。
-手動操控：方向鍵平移、Page Up／Page Down 升降、Q／E 左右轉，按住才動。第一次按要等約 2 秒接手。
+S 推薦、N 換一個、G 飛到推薦點、C 確認、D 投放（綠框還在時）、Esc 結束。
+手動操控：方向鍵平移、R／F（或 Page Up／Page Down）升降、Q／E 左右轉，按住才動。第一次按要等約 2 秒接手。
 它自己開假 server，所以不能跟真的 server 或另一個假 server 同時跑。手動和 G 都不會避開建築。
 
 設計見 docs/superpowers/specs/2026-12-31-operator-view-design.md。框的位置用 Gazebo 的真實姿態算，
@@ -26,7 +26,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
 from camera_feed import (  # noqa: E402
     IMAGE_HEIGHT, IMAGE_WIDTH, PictureQueue, Place, PoseHistory, checked_place, read_records, suggested_place, zone_corners)
-from manual_control import KEYS as STEERING_KEYS, LOWEST_AGL_M, may_descend, stick_from_keys  # noqa: E402
+from manual_control import KEYS as STEERING_KEYS, LOWEST_AGL_M, may_descend, stick_from_keys, wants_descent  # noqa: E402
 from operator_state import OperatorState, fly_arguments  # noqa: E402
 from truth import project  # noqa: E402
 
@@ -41,8 +41,8 @@ TICK_MS = 100
 ZONE_M, OUTER_M = 1.0, 2.5  # 投放區，和加上外圈（spec §6.2）
 YELLOW, GREEN, RED = (1.0, 0.84, 0.0), (0.13, 0.78, 0.33), (0.92, 0.19, 0.19)
 COMMANDS = {"s": "suggest", "n": "next", "c": "check"}
-ANSWER_KEYS = (("s", "S 推薦"), ("n", "N 換一個"), ("g", "G 飛過去"), ("c", "C 確認"))
-STEERING_TEXT = "手動：方向鍵 平移    PgUp／PgDn 升降    Q／E 左右轉"
+ANSWER_KEYS = (("s", "S 推薦"), ("n", "N 換一個"), ("g", "G 飛過去"), ("c", "C 確認"), ("d", "D 投放"))
+STEERING_TEXT = "手動：方向鍵 平移    R／F 升降    Q／E 左右轉"
 CSS = b"""
 .panel { background: #456779; padding: 10px; }
 .panel label { color: white; }
@@ -69,6 +69,7 @@ class OperatorView(Gtk.Window):
         self.suggested = None       # 推薦、確認的框在哪（Place）
         self.checked = None
         self.flight = None          # (fly.sh, 它的輸出檔)
+        self.drop = None            # (release.py, 它的輸出檔)
         self.next_flight = None     # 等手動操控交出控制後要飛的 fly.sh 參數
         self.manual = None          # (manual.py, 它的輸出檔)
         self.pressed = set()        # 按著的方向鍵
@@ -169,8 +170,11 @@ class OperatorView(Gtk.Window):
         now_s = time.monotonic()
         latest = self.history.latest()
         self.state.tick(now_s, None if latest is None else latest[2])
+        if self.pressed:
+            self.state.steered()
         self.steer()
         self.flight = self.check_ended(self.flight, self.state.fly_ended)
+        self.drop = self.check_ended(self.drop, self.state.drop_ended)
         self.manual = self.check_ended(self.manual, self.state.manual_ended)
         if self.next_flight is not None and self.manual is None:
             self.flight = self.start_control([ROOT / "sim/fly.sh", *self.next_flight], subprocess.DEVNULL)
@@ -199,7 +203,7 @@ class OperatorView(Gtk.Window):
     def steering_text(self, agl_m):
         if not self.state.can_steer():
             return f'<span alpha="40%">{STEERING_TEXT}</span>'
-        if "Page_Down" in self.pressed and not may_descend(agl_m):
+        if wants_descent(self.pressed) and not may_descend(agl_m):
             return f"離地 {LOWEST_AGL_M} m 以下或量不到高度，不能再下降"
         if self.manual is not None and not Path(self.manual[1]).stat().st_size:
             return "手動：接手中…"
@@ -219,9 +223,12 @@ class OperatorView(Gtk.Window):
                     ["docker", "exec", "-i", CONTAINER, "python3", ROOT / "sim/manual.py"], subprocess.PIPE)
                 self.state.manual_started()
             self.pressed.add(key)
+            self.state.steered()
         elif key in dict(ANSWER_KEYS) and self.state.can(key):
             if key == "g":
                 self.fly()
+            elif key == "d":
+                self.release_box()
             else:
                 self.ask(key)
             self.refresh()
@@ -265,9 +272,13 @@ class OperatorView(Gtk.Window):
         self.release_manual()
         self.state.fly_started()
 
+    def release_box(self):
+        self.drop = self.start_control(["docker", "exec", CONTAINER, "python3", ROOT / "sim/release.py"], subprocess.DEVNULL)
+        self.state.drop_started()
+
     @staticmethod
     def start_control(command, stdin):
-        """開一支控制無人機的程式，回 (程式, 輸出檔)。輸出寫到檔案，視窗關掉也不停它、不刪檔案：用 pipe 的話視窗先關，
+        """開一支控制無人機（飛行或投放）的程式，回 (程式, 輸出檔)。輸出寫到檔案，視窗關掉也不停它、不刪檔案：用 pipe 的話視窗先關，
         它印字會失敗，來不及切回懸停，PX4 收不到設定點就會自己返航"""
         with tempfile.NamedTemporaryFile("w", prefix="operator-view-fly-", suffix=".log", delete=False) as output:
             # bufsize=0：不然程式先結束時，留在緩衝裡的按鍵狀態寫不出去，會冒出 BrokenPipeError

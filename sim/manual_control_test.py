@@ -3,7 +3,7 @@
 import math
 import unittest
 
-from manual_control import FLOOR_DOWN_M, LEASH_M, ManualControl, Stick, parse_stick, stick_from_keys
+from manual_control import FLOOR_DOWN_M, LEASH_M, ManualControl, Stick, parse_stick, stick_from_keys, wants_descent
 
 EAST, NORTH = math.pi / 2, 0.0
 STEP_S = 0.05
@@ -104,11 +104,20 @@ class Limits(unittest.TestCase):
 class Keys(unittest.TestCase):
     def test_each_key(self):
         for key, stick in (("Up", (1, 0, 0, 0)), ("Down", (-1, 0, 0, 0)), ("Right", (0, 1, 0, 0)), ("Left", (0, -1, 0, 0)),
-                           ("Page_Up", (0, 0, 1, 0)), ("Page_Down", (0, 0, -1, 0)), ("e", (0, 0, 0, 1)), ("q", (0, 0, 0, -1))):
+                           ("Page_Up", (0, 0, 1, 0)), ("Page_Down", (0, 0, -1, 0)), ("r", (0, 0, 1, 0)), ("f", (0, 0, -1, 0)), ("e", (0, 0, 0, 1)), ("q", (0, 0, 0, -1))):
             self.assertEqual(stick_from_keys({key}, 7.5), Stick(*stick), key)
 
     def test_opposite_keys_cancel(self):
         self.assertEqual(stick_from_keys({"Up", "Down", "Right"}, 7.5), Stick(0, 1, 0, 0))
+
+    def test_two_keys_for_the_same_direction_count_once(self):  # parse_stick 只收 -1、0、1
+        self.assertEqual(stick_from_keys({"r", "Page_Up"}, 7.5).up, 1)
+        self.assertEqual(stick_from_keys({"f", "Page_Down"}, 7.5).up, -1)
+
+    def test_wants_to_descend(self):
+        self.assertTrue(wants_descent({"f", "Up"}))
+        self.assertTrue(wants_descent({"Page_Down"}))
+        self.assertFalse(wants_descent({"r", "q"}))
 
     def test_no_descent_when_low_or_unknown(self):
         self.assertEqual(stick_from_keys({"Page_Down"}, 3.51).up, -1)

@@ -62,8 +62,11 @@ class OperatorState:
         self._message = "按 S 推薦"
         self.board_warning = None
         self.flying = False
+        self.dropping = False
+        self._dropped = False      # 箱子已經投了，沒有第二個
         self._server_error = None  # 假 server 結束的原因，之後不會被別的訊息蓋掉
         self._waiting_since_s = None
+        self._waiting_key = None
         self._request_id = None    # 正在等的請求；假 server 印出 sent 之前還不知道
         self._heartbeat = None     # (收到的時間, state)
         self._base = None          # 機身中心的世界座標
@@ -75,17 +78,31 @@ class OperatorState:
         return self._message if self._server_error is None else self._server_error
 
     def can(self, key):
-        """key 是 s 推薦、n 換一個、g 飛過去、c 確認"""
-        idle = self._server_error is None and not self.flying and self._waiting_since_s is None
-        return idle and (key != "g" or self.suggestion is not None)
+        """key 是 s 推薦、n 換一個、g 飛過去、c 確認、d 投放"""
+        idle = self._server_error is None and self.can_steer() and self._waiting_since_s is None
+        if key == "g":
+            return idle and self.suggestion is not None
+        if key == "d":
+            return idle and not self._dropped and self.check is not None and self.check["ok"] == "true"
+        return idle
 
     def can_steer(self):
         """能不能手動操控。等開發板回答時也可以"""
-        return not self.flying
+        return not self.flying and not self.dropping
+
+    def steered(self):
+        """正在手動移動：確認的結果不能用了，還沒回來的也是"""
+        waiting_check = self._waiting_since_s is not None and self._waiting_key == "c"
+        if waiting_check:
+            self._waiting_since_s = None
+        if waiting_check or self.check is not None:
+            self.check = None
+            if waiting_check or not self._dropped:
+                self._message = "手動移動過了，停穩後再按 C"
 
     def request(self, key, now_s):
         """送出推薦、換一個或確認"""
-        self._waiting_since_s, self._request_id = now_s, None
+        self._waiting_since_s, self._waiting_key, self._request_id = now_s, key, None
         self.check = None
         if key != "c":
             self.suggestion = None
@@ -130,7 +147,8 @@ class OperatorState:
             moved = base is not None and checked_base is not None and math.dist(base[:2], checked_base[:2]) > CHECK_VALID_M
             if moved or now_s - checked_s > CHECK_VALID_S:
                 self.check = None
-                self._message = "確認的結果過期了，要投之前再按 C"
+                if not self._dropped and not self.dropping:
+                    self._message = "確認的結果過期了，要投之前再按 C"
         if self._heartbeat is None or now_s - self._heartbeat[0] > HEARTBEAT_TIMEOUT_S:
             self.board_warning = "沒有收到開發板"
             self.agl_m = None
@@ -147,6 +165,15 @@ class OperatorState:
         self.flying = False
         self._message = "到了，按 C 確認" if ok else f"飛行失敗：{last_line}"
 
+    def drop_started(self):
+        self.dropping = True
+        self._message = "投放中…"
+
+    def drop_ended(self, ok, last_line):
+        self.dropping = False
+        self._dropped = self._dropped or ok
+        self._message = "已投放" if ok else f"投放失敗：{last_line}"
+
     def manual_started(self):
         if self._message.startswith(MANUAL_FAILED):
             self._message = ""
@@ -162,4 +189,5 @@ class OperatorState:
     def reset(self):
         """模擬重開：舊的位置和結果都不能用了"""
         self.suggestion = self.check = self._waiting_since_s = None
+        self._dropped = False
         self._message = "模擬重開了，按 S 推薦"
