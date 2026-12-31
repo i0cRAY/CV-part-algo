@@ -1,0 +1,85 @@
+"""主機上讀 camera_stream.py 傳回來的畫面和姿態，算地面的點在畫面的哪裡。給 operator_view.py 用。
+
+格式是 little-endian，一筆接一筆：
+  姿態：b"P"，11 個 float64（drone_pose.truth_row）
+  影像：b"I"，sim time（ms，uint64）、寬、高（uint32），接著寬 × 高 × 3 bytes 的 RGB
+"""
+import math
+import struct
+from collections import deque
+
+from truth import camera_pose, lerp, pixel_ray
+
+POSE, IMAGE = b"P", b"I"
+POSE_FORMAT = struct.Struct("<11d")
+IMAGE_FORMAT = struct.Struct("<QII")
+HISTORY_MS = 10_000  # 姿態留多久，要比等開發板回答的時間長
+
+
+def read_exactly(stream, size):
+    """讀滿 size bytes；資料斷了回 None"""
+    data = stream.read(size)
+    return data if len(data) == size else None
+
+
+def read_records(stream):
+    """給 ("P", 11 個數字) 或 ("I", (sim_ms, 寬, 高, RGB))，資料斷了就結束"""
+    while kind := stream.read(1):
+        layout = {POSE: POSE_FORMAT, IMAGE: IMAGE_FORMAT}[kind]
+        head = read_exactly(stream, layout.size)
+        if head is None:
+            return
+        values = layout.unpack(head)
+        if kind == IMAGE:
+            data = read_exactly(stream, values[1] * values[2] * 3)
+            if data is None:
+                return
+            values = (*values, data)
+        yield kind.decode(), values
+
+
+class PoseHistory:
+    """最近一段時間的真實姿態，用 sim time 查"""
+
+    def __init__(self):
+        self.times, self.rows = deque(), deque()
+
+    def add(self, row):
+        """row 是 drone_pose.truth_row。sim time 倒退（模擬重開）時清掉舊的，回 True"""
+        sim_ms, row = row[0], list(row[1:])
+        went_back = bool(self.times) and sim_ms < self.times[-1]
+        if went_back:
+            self.times.clear()
+            self.rows.clear()
+        # q 和 −q 是同一個姿態，內插前先轉到同一邊
+        if self.rows and sum(a * b for a, b in zip(self.rows[-1][6:], row[6:])) < 0:
+            row[6:] = [-v for v in row[6:]]
+        self.times.append(sim_ms)
+        self.rows.append(row)
+        while self.times[0] < sim_ms - HISTORY_MS:
+            self.times.popleft()
+            self.rows.popleft()
+        return went_back
+
+    def at(self, sim_ms):
+        """那一刻的 truth.camera_pose；前後沒有姿態時回 None"""
+        row = lerp(self.rows, self.times, sim_ms)
+        return None if row is None else camera_pose(row)
+
+
+def ground_point(pose, u, v, depth_m, width, height):
+    """畫面上的點 → 地面的世界座標（ENU）。pose 是 camera_pose，depth_m 是離相機的垂直距離"""
+    eye, axes, _, _ = pose
+    ray = pixel_ray(axes, u, v, width, height)
+    scale = depth_m / -ray[2]
+    return tuple(e + scale * r for e, r in zip(eye, ray))
+
+
+def zone_corners(centre, yaw_rad, side_m):
+    """地面上以 centre 為中心、對齊機頭、邊長 side_m 的正方形，四個角依序繞一圈"""
+    x, y, z = centre
+    half = side_m / 2
+    front = (half * math.cos(yaw_rad), half * math.sin(yaw_rad))
+    left = (-front[1], front[0])
+    return [(x + a * front[0] + b * left[0], y + a * front[1] + b * left[1], z)
+            for a, b in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
