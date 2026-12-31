@@ -180,6 +180,17 @@ class Board(unittest.TestCase):
         self.assertEqual(self.state.message, "假 server 結束了：bind: Address already in use")
         self.assertFalse(any(map(self.state.can, "sngc")))
 
+    def test_server_ended_message_is_not_replaced(self):
+        ask(self.state, "c", CHECK_OK)
+        self.state.request("s", 1.0)
+        self.state.fly_started()
+        self.state.server_ended("Killed")
+        self.state.tick(20.0, None)
+        self.state.fly_ended(True, "到了，懸停中")
+        self.state.reset()
+        self.assertEqual(self.state.message, "假 server 結束了：Killed")
+        self.assertIsNone(self.state.check)
+
     def test_simulation_restart_clears_everything(self):
         ask(self.state, "s", FOUND)
         self.state.request("c", 1.0)

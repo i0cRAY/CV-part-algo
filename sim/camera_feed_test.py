@@ -4,7 +4,7 @@ import io
 import struct
 import unittest
 
-from camera_feed import PictureQueue, PoseHistory, ground_point, read_records, zone_corners
+from camera_feed import Place, PictureQueue, PoseHistory, checked_place, ground_point, read_records, suggested_place, zone_corners
 from truth import camera_pose
 
 LEVEL_EAST = (0, 0, 10, 0, 0, 10, 1, 0, 0, 0)  # 機身水平、朝東，相機在 10 m
@@ -39,6 +39,10 @@ class History(unittest.TestCase):
         self.assertIsNone(self.history.at(130))
         self.assertIsNone(self.history.at(90))
 
+    def test_latest(self):
+        self.assertAlmostEqual(self.history.latest()[2][0], 1.0)
+        self.assertIsNone(PoseHistory().latest())
+
     def test_time_going_back_clears_the_history(self):
         self.assertFalse(self.history.add((140, *LEVEL_EAST)))
         self.assertTrue(self.history.add((5, *LEVEL_EAST)))
@@ -49,6 +53,39 @@ class History(unittest.TestCase):
             self.history.add((t, *LEVEL_EAST))
         self.assertIsNone(self.history.at(110))
         self.assertIsNotNone(self.history.at(150))
+
+
+class Places(unittest.TestCase):
+    """回答可能比那一幀後面的姿態早到，要等姿態到了再算一次，不然框整次都不出現"""
+    CHECK = {"frame_timestamp": "104"}
+    POINT = {"frame_timestamp": "104", "pixel_u": "319", "pixel_v": "239", "depth_m": "10.0"}
+
+    def setUp(self):
+        self.history = PoseHistory()
+        self.history.add((100, *LEVEL_EAST))
+
+    def test_check_waits_for_the_pose(self):
+        place = Place(checked_place, self.CHECK, 9.0)
+        self.assertIsNone(place.find(self.history))
+        self.history.add((116, *LEVEL_EAST))
+        self.assertEqual(place.find(self.history), ((0, 0, 1.0), 0.0))  # 相機 10 m、離地 9 m：地面在 1 m
+
+    def test_place_stays_when_the_history_is_gone(self):
+        self.history.add((116, *LEVEL_EAST))
+        place = Place(checked_place, self.CHECK, 9.0)
+        place.find(self.history)
+        self.assertIsNotNone(place.find(PoseHistory()))
+
+    def test_no_height_or_frame_means_no_place(self):
+        self.history.add((116, *LEVEL_EAST))
+        self.assertIsNone(checked_place(self.history, self.CHECK, None))
+        self.assertIsNone(checked_place(self.history, {"frame_timestamp": "null"}, 9.0))
+
+    def test_suggestion_uses_the_pixel_centre(self):
+        self.history.add((116, *LEVEL_EAST))
+        (x, y, z), yaw_rad = suggested_place(self.history, self.POINT)
+        for got, want in ((x, 0.00902), (y, 0.00902), (z, 0.0), (yaw_rad, 0.0)):  # 半個像素 = 0.5 / 55.4256 m
+            self.assertAlmostEqual(got, want, places=4)
 
 
 class Pictures(unittest.TestCase):

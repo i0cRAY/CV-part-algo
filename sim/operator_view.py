@@ -23,7 +23,8 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
-from camera_feed import PictureQueue, PoseHistory, ground_point, read_records, zone_corners  # noqa: E402
+from camera_feed import (  # noqa: E402
+    IMAGE_HEIGHT, IMAGE_WIDTH, PictureQueue, Place, PoseHistory, checked_place, read_records, suggested_place, zone_corners)
 from operator_state import OperatorState, fly_arguments  # noqa: E402
 from truth import project  # noqa: E402
 
@@ -31,7 +32,6 @@ ROOT = Path(__file__).resolve().parent.parent
 FAKE_SERVER = ROOT / "build/pc-release/fake_server"
 CONTAINER = "rescue-px4"
 
-IMAGE_WIDTH, IMAGE_HEIGHT = 640, 480
 WINDOW_SIZE = (960, 810)  # 一開始的大小：影像放大 1.5 倍，加上下面的文字
 IMAGE_TIMEOUT_S = 1
 RECONNECT_S = 2
@@ -63,8 +63,8 @@ class OperatorView(Gtk.Window):
         self.pictures = PictureQueue()
         self.image = None           # (sim_ms, 寬, 高, RGB)
         self.image_at_s = None      # 收到的本機時間
-        self.suggested = None       # (地面的世界座標, 推薦當時的機頭方向)
-        self.checked = None         # (地面的世界座標, 確認當時的機頭方向)
+        self.suggested = None       # 推薦、確認的框在哪（Place）
+        self.checked = None
         self.flight = None          # (fly.sh, 它的輸出檔)
         self.closing = False
         self.camera = None
@@ -138,9 +138,9 @@ class OperatorView(Gtk.Window):
         old_suggestion, old_check = self.state.suggestion, self.state.check
         self.state.on_line(line, time.monotonic())
         if self.state.suggestion is not None and self.state.suggestion is not old_suggestion:
-            self.suggested = self.suggested_place(self.state.suggestion)
+            self.suggested = Place(suggested_place, self.state.suggestion)
         if self.state.check is not None and self.state.check is not old_check:
-            self.checked = self.checked_place(self.state.check)
+            self.checked = Place(checked_place, self.state.check, self.state.agl_m)
         self.refresh()
 
     def on_server_end(self, line):
@@ -155,27 +155,9 @@ class OperatorView(Gtk.Window):
             self.image, self.image_at_s = image, time.monotonic()
             self.canvas.queue_draw()
 
-    def suggested_place(self, point):
-        """推薦的像素用那一幀的真實姿態換成地面座標；沒有那一刻的姿態時回 None，只顯示文字"""
-        pose = self.history.at(int(point["frame_timestamp"]))
-        if pose is None:
-            return None
-        # 像素捨去過，用像素中心
-        u, v = int(point["pixel_u"]) + 0.5, int(point["pixel_v"]) + 0.5
-        return ground_point(pose, u, v, float(point["depth_m"]), IMAGE_WIDTH, IMAGE_HEIGHT), pose[3]
-
-    def checked_place(self, check):
-        """確認的是機身正下方；量不到高度就不知道地面在哪，不畫框"""
-        stamp = check["frame_timestamp"]
-        pose = None if stamp == "null" else self.history.at(int(stamp))
-        if pose is None or self.state.agl_m is None:
-            return None
-        eye, _, base, yaw_rad = pose
-        return (base[0], base[1], eye[2] - self.state.agl_m), yaw_rad
-
     def on_tick(self):
         now_s = time.monotonic()
-        latest = self.history.at(self.history.times[-1]) if self.history.times else None
+        latest = self.history.latest()
         self.state.tick(now_s, None if latest is None else latest[2])
         if self.flight is not None and self.flight[0].poll() is not None:
             process, output = self.flight
@@ -248,13 +230,16 @@ class OperatorView(Gtk.Window):
         pose = self.history.at(sim_ms)
         if pose is None:
             return
-        if self.state.suggestion is not None and self.suggested is not None:
-            self.draw_zone(context, pose, *self.suggested, YELLOW)
-        if self.state.check is not None and self.checked is not None:
-            self.draw_zone(context, pose, *self.checked, GREEN if self.state.check["ok"] == "true" else RED)
+        if self.state.suggestion is not None:
+            self.draw_zone(context, pose, self.suggested.find(self.history), YELLOW)
+        if self.state.check is not None:
+            self.draw_zone(context, pose, self.checked.find(self.history), GREEN if self.state.check["ok"] == "true" else RED)
 
-    def draw_zone(self, context, pose, centre, yaw_rad, colour):
-        """投放區、外圈和中心點，用現在的姿態投影到畫面上"""
+    def draw_zone(self, context, pose, place, colour):
+        """投放區、外圈和中心點，用現在的姿態投影到畫面上。place 是 None 時不畫"""
+        if place is None:
+            return
+        centre, yaw_rad = place
         eye, axes, _, _ = pose
         shapes = [[project(eye, axes, corner, IMAGE_WIDTH, IMAGE_HEIGHT) for corner in zone_corners(centre, yaw_rad, side_m)]
                   for side_m in (OUTER_M, ZONE_M)]

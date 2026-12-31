@@ -15,6 +15,7 @@ POSE_FORMAT = struct.Struct("<11d")
 IMAGE_FORMAT = struct.Struct("<QII")
 HISTORY_MS = 10_000  # 姿態留多久，要比等開發板回答的時間長
 MAX_WAITING_PICTURES = 5
+IMAGE_WIDTH, IMAGE_HEIGHT = 640, 480  # 彩色相機，推薦的 pixel_u、pixel_v 是對它的
 
 
 def read_exactly(stream, size):
@@ -67,6 +68,10 @@ class PoseHistory:
         row = lerp(self.rows, self.times, sim_ms)
         return None if row is None else camera_pose(row)
 
+    def latest(self):
+        """最新的 truth.camera_pose，還沒收到時回 None"""
+        return camera_pose(self.rows[-1]) if self.rows else None
+
 
 class PictureQueue:
     """還沒有姿態的影像。影像常比同一刻的姿態早到幾毫秒，馬上畫的話算不出框在哪，框會一直閃"""
@@ -94,6 +99,37 @@ def ground_point(pose, u, v, depth_m, width, height):
     ray = pixel_ray(axes, u, v, width, height)
     scale = depth_m / -ray[2]
     return tuple(e + scale * r for e, r in zip(eye, ray))
+
+
+def suggested_place(history, point):
+    """推薦點 → (地面的世界座標, 當時的機頭方向)，用那一幀的真實姿態算；還沒有那一刻的姿態時回 None"""
+    pose = history.at(int(point["frame_timestamp"]))
+    if pose is None:
+        return None
+    u, v = int(point["pixel_u"]) + 0.5, int(point["pixel_v"]) + 0.5  # 像素捨去過，用像素中心
+    return ground_point(pose, u, v, float(point["depth_m"]), IMAGE_WIDTH, IMAGE_HEIGHT), pose[3]
+
+
+def checked_place(history, check, agl_m):
+    """確認的是機身正下方，agl_m 是當時的高度；量不到高度就不知道地面在哪，回 None"""
+    stamp = check["frame_timestamp"]
+    pose = None if stamp == "null" else history.at(int(stamp))
+    if pose is None or agl_m is None:
+        return None
+    eye, _, base, yaw_rad = pose
+    return (base[0], base[1], eye[2] - agl_m), yaw_rad
+
+
+class Place:
+    """回答的框在哪。回答可能比那一幀後面的姿態早到，所以每次要畫時再試，算出來就固定"""
+
+    def __init__(self, locate, *arguments):
+        self.locate, self.arguments, self.found = locate, arguments, None
+
+    def find(self, history):
+        if self.found is None:
+            self.found = self.locate(history, *self.arguments)
+        return self.found
 
 
 def zone_corners(centre, yaw_rad, side_m):

@@ -56,19 +56,24 @@ class OperatorState:
         self.suggestion = None     # 找到的推薦（假 server 印的欄位）
         self.check = None          # 還有效的確認結果
         self.agl_m = None
-        self.message = "按 S 推薦"
+        self._message = "按 S 推薦"
         self.board_warning = None
         self.flying = False
-        self.server_alive = True
+        self._server_error = None  # 假 server 結束的原因，之後不會被別的訊息蓋掉
         self._waiting_since_s = None
         self._request_id = None    # 正在等的請求；假 server 印出 sent 之前還不知道
         self._heartbeat = None     # (收到的時間, state)
         self._base = None          # 機身中心的世界座標
         self._checked_at = None    # (時間, 當時的 _base)
 
+    @property
+    def message(self):
+        """最近一次的回答或錯誤"""
+        return self._message if self._server_error is None else self._server_error
+
     def can(self, key):
         """key 是 s 推薦、n 換一個、g 飛過去、c 確認"""
-        idle = self.server_alive and not self.flying and self._waiting_since_s is None
+        idle = self._server_error is None and not self.flying and self._waiting_since_s is None
         return idle and (key != "g" or self.suggestion is not None)
 
     def request(self, key, now_s):
@@ -77,7 +82,7 @@ class OperatorState:
         self.check = None
         if key != "c":
             self.suggestion = None
-        self.message = "確認中…" if key == "c" else "找投放點中…"
+        self._message = "確認中…" if key == "c" else "找投放點中…"
 
     def on_line(self, line, now_s):
         parsed = parse_line(line)
@@ -100,25 +105,25 @@ class OperatorState:
         ok = fields["ok"] == "true"
         if kind == "drop_check":
             self.check, self._checked_at = fields, (now_s, self._base)
-            self.message = "可以投" if ok else f"不能投：{REASON_TEXT[fields['reason']]}"
+            self._message = "可以投" if ok else f"不能投：{REASON_TEXT[fields['reason']]}"
         elif ok:
             self.suggestion = fields
-            self.message = suggestion_text(fields)
+            self._message = suggestion_text(fields)
         else:
-            self.message = f"找不到可以投的地方：{REASON_TEXT[fields['reason']]}"
+            self._message = f"找不到可以投的地方：{REASON_TEXT[fields['reason']]}"
 
     def tick(self, now_s, base):
         """時間前進。base 是機身中心現在的世界座標，不知道時是 None"""
         self._base = base
         if self._waiting_since_s is not None and now_s - self._waiting_since_s > REPLY_TIMEOUT_S:
             self._waiting_since_s = None
-            self.message = "開發板沒有回答"
+            self._message = "開發板沒有回答"
         if self.check is not None:
             checked_s, checked_base = self._checked_at
             moved = base is not None and checked_base is not None and math.dist(base[:2], checked_base[:2]) > CHECK_VALID_M
             if moved or now_s - checked_s > CHECK_VALID_S:
                 self.check = None
-                self.message = "確認的結果過期了，要投之前再按 C"
+                self._message = "確認的結果過期了，要投之前再按 C"
         if self._heartbeat is None or now_s - self._heartbeat[0] > HEARTBEAT_TIMEOUT_S:
             self.board_warning = "沒有收到開發板"
             self.agl_m = None
@@ -129,17 +134,17 @@ class OperatorState:
     def fly_started(self):
         self.flying = True
         self.check = None
-        self.message = "飛往推薦點…"
+        self._message = "飛往推薦點…"
 
     def fly_ended(self, ok, last_line):
         self.flying = False
-        self.message = "到了，按 C 確認" if ok else f"飛行失敗：{last_line}"
+        self._message = "到了，按 C 確認" if ok else f"飛行失敗：{last_line}"
 
     def server_ended(self, last_line):
-        self.server_alive = False
-        self.message = f"假 server 結束了：{last_line}"
+        self._server_error = f"假 server 結束了：{last_line}"
+        self.check = self._waiting_since_s = None
 
     def reset(self):
         """模擬重開：舊的位置和結果都不能用了"""
         self.suggestion = self.check = self._waiting_since_s = None
-        self.message = "模擬重開了，按 S 推薦"
+        self._message = "模擬重開了，按 S 推薦"
