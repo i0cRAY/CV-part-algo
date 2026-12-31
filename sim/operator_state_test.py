@@ -224,5 +224,89 @@ class Board(unittest.TestCase):
         self.assertEqual(reasons, set(REASON_TEXT))
 
 
+class Drop(unittest.TestCase):
+    def setUp(self):
+        self.state = OperatorState()
+        self.state.tick(0.0, (0.0, 0.0, 5.0))
+        ask(self.state, "c", CHECK_OK)
+
+    def test_only_while_the_check_says_yes(self):
+        self.assertFalse(OperatorState().can("d"))
+        self.assertTrue(self.state.can("d"))
+        ask(self.state, "c", CHECK_BAD, request_id=1)
+        self.assertFalse(self.state.can("d"))
+
+    def test_not_after_the_check_expires(self):
+        self.state.tick(10.1, (0.0, 0.0, 5.0))
+        self.assertFalse(self.state.can("d"))
+
+    def test_not_while_flying(self):
+        self.state.fly_started()
+        self.assertFalse(self.state.can("d"))
+
+    def test_steering_cancels_the_check(self):
+        self.state.steered()
+        self.assertFalse(self.state.can("d"))
+        self.assertEqual(self.state.message, "手動移動過了，停穩後再按 C")
+
+    def test_steering_cancels_a_check_still_waiting(self):
+        self.state.request("c", 1.0)
+        self.state.on_line(line("sent check_request request_id=1"), 1.0)
+        self.state.steered()
+        self.state.on_line(line(CHECK_OK.format(1)), 1.1)
+        self.assertFalse(self.state.can("d"))
+        self.assertTrue(self.state.can("c"))
+
+    def test_steering_does_not_cancel_a_suggestion(self):
+        self.state.request("s", 1.0)
+        self.state.on_line(line("sent suggest_request request_id=1"), 1.0)
+        self.state.steered()
+        self.state.on_line(line(FOUND.format(1)), 1.1)
+        self.assertIsNotNone(self.state.suggestion)
+
+    def test_nothing_else_while_dropping(self):
+        ask(self.state, "s", FOUND, request_id=1)
+        ask(self.state, "c", CHECK_OK, request_id=2)
+        self.state.drop_started()
+        self.assertFalse(any(map(self.state.can, "sngcd")))
+        self.assertFalse(self.state.can_steer())
+
+    def test_only_once(self):
+        self.state.drop_started()
+        self.state.drop_ended(True, "")
+        self.assertEqual(self.state.message, "已投放")
+        self.assertTrue(self.state.can_steer())
+        self.state.tick(10.1, (0.0, 0.0, 5.0))
+        self.assertEqual(self.state.message, "已投放")  # 不被「確認過期」蓋掉
+        ask(self.state, "c", CHECK_OK, request_id=1)
+        self.assertFalse(self.state.can("d"))
+
+    def test_cancelled_check_after_the_drop_does_not_look_pending(self):
+        self.state.drop_started()
+        self.state.drop_ended(True, "")
+        self.state.request("c", 1.0)
+        self.state.steered()
+        self.assertEqual(self.state.message, "手動移動過了，停穩後再按 C")
+
+    def test_can_retry_after_a_failure(self):
+        self.state.drop_started()
+        self.state.drop_ended(False, "箱子沒有往下掉")
+        self.assertEqual(self.state.message, "投放失敗：箱子沒有往下掉")
+        self.assertTrue(self.state.can("d"))
+
+    def test_new_simulation_has_a_new_box(self):
+        self.state.drop_started()
+        self.state.drop_ended(True, "")
+        self.state.reset()
+        ask(self.state, "c", CHECK_OK, request_id=1)
+        self.assertTrue(self.state.can("d"))
+
+    def test_new_simulation_while_dropping(self):
+        self.state.drop_started()
+        self.state.reset()
+        self.state.drop_ended(False, "容器不見了")
+        self.assertTrue(self.state.can("s"))
+
+
 if __name__ == "__main__":
     unittest.main()

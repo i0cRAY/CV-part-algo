@@ -24,13 +24,18 @@ class Stick(NamedTuple):
     turn_right: int
 
 
-# 鍵名（GDK）→ Stick 的哪一個方向、正負
+# 鍵名（GDK）→ Stick 的哪一個方向、正負。有的鍵盤沒有 Page Up／Page Down，所以升降也可以用 R／F
 KEYS = {"Up": ("forward", 1), "Down": ("forward", -1), "Right": ("right", 1), "Left": ("right", -1),
-        "Page_Up": ("up", 1), "Page_Down": ("up", -1), "e": ("turn_right", 1), "q": ("turn_right", -1)}
+        "r": ("up", 1), "f": ("up", -1), "Page_Up": ("up", 1), "Page_Down": ("up", -1),
+        "e": ("turn_right", 1), "q": ("turn_right", -1)}
 
 
 def may_descend(agl_m):
     return agl_m is not None and agl_m > LOWEST_AGL_M
+
+
+def wants_descent(pressed):
+    return any(KEYS[key] == ("up", -1) for key in pressed)
 
 
 def stick_from_keys(pressed, agl_m):
@@ -39,6 +44,7 @@ def stick_from_keys(pressed, agl_m):
     for key in pressed:
         direction, sign = KEYS[key]
         directions[direction] += sign
+    directions = {name: max(-1, min(value, 1)) for name, value in directions.items()}  # 同一個方向按了兩個鍵
     if not may_descend(agl_m):
         directions["up"] = max(0, directions["up"])
     return Stick(**directions)
