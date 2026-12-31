@@ -60,14 +60,22 @@ class Speed(unittest.TestCase):
 
     def test_starts_gently(self):
         self.control.step(Stick(1, 0, 0, 0), STEP_S, (0.0, 0.0, -10.0))
-        self.assertLessEqual(self.control.velocity[0], 0.05 + 1e-9)  # 1 m/s² × 0.05 s
+        self.assertAlmostEqual(self.control.velocity[0], 0.035)  # 0.7 m/s² × 0.05 s
 
-    def test_release_stops_within_a_second(self):
+    def test_acceleration_is_reported(self):  # 給 PX4 提早煞車用
+        fly(self.control, Stick(1, 0, 0, 0), 0.5)
+        self.assertAlmostEqual(self.control.acceleration[0], 0.7)
+        fly(self.control, Stick(1, 0, 0, 0), 2)
+        self.assertEqual(self.control.acceleration, (0.0, 0.0, 0.0))
+        fly(self.control, RELEASED, 0.5)
+        self.assertAlmostEqual(self.control.acceleration[0], -0.7)
+
+    def test_release_stops_within_a_second_and_a_half(self):
         fly(self.control, Stick(1, 0, 0, 0), 3)
         before = self.control.target[0]
-        fly(self.control, RELEASED, 1.05)
+        fly(self.control, RELEASED, 1.5)
         self.assertEqual(self.control.velocity, (0.0, 0.0, 0.0))
-        self.assertLess(self.control.target[0] - before, 0.6)  # v² / 2a = 0.5 m
+        self.assertLess(self.control.target[0] - before, 0.75)  # v² / 2a = 0.71 m
 
 
 class Limits(unittest.TestCase):
@@ -75,7 +83,7 @@ class Limits(unittest.TestCase):
         control = ManualControl((0.0, 0.0, -4.0), NORTH)
         fly(control, Stick(0, 0, -1, 0), 10)
         self.assertAlmostEqual(control.target[2], FLOOR_DOWN_M)
-        self.assertEqual(control.velocity[2], 0)
+        self.assertEqual((control.velocity[2], control.acceleration[2]), (0, 0))
         self.assertAlmostEqual(FLOOR_DOWN_M, -2.91)  # 相機離地 3 m，在地上時相機已經離地 0.09 m
 
     def test_taking_over_below_the_floor_does_not_jump(self):

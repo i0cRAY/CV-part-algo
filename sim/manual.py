@@ -81,6 +81,7 @@ def steer(control, sticks):
         elif now_s - received_s > fly.LINK_LOST_S:
             sys.exit("沒有收到 PX4 的位置，連線斷了")
         fly.target, fly.velocity, fly.yaw_rad = control.target, control.velocity, control.yaw_rad
+        fly.acceleration = control.acceleration
         fly.send_setpoint()
         if now_s - used_s > IDLE_EXIT_S:
             return
@@ -92,7 +93,7 @@ def main():
     print("可以操控", flush=True)
     steer(control, sticks)
     # 直接停在現在的設定點，再交給 PX4 懸停
-    fly.velocity = (0.0, 0.0, 0.0)
+    fly.velocity, fly.acceleration = (0.0, 0.0, 0.0), None
     fly.hold()
     print("已切回懸停", flush=True)
 

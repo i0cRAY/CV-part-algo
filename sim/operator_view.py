@@ -239,7 +239,6 @@ class OperatorView(Gtk.Window):
             return
         try:
             self.manual[0].stdin.write((" ".join(map(str, stick_from_keys(self.pressed, self.state.agl_m))) + "\n").encode())
-            self.manual[0].stdin.flush()
         except OSError:
             pass  # manual.py 剛結束，on_tick 會顯示原因
 
@@ -270,7 +269,9 @@ class OperatorView(Gtk.Window):
         """開一支控制無人機的程式，回 (程式, 輸出檔)。輸出寫到檔案，視窗關掉也不停它、不刪檔案：用 pipe 的話視窗先關，
         它印字會失敗，來不及切回懸停，PX4 收不到設定點就會自己返航"""
         with tempfile.NamedTemporaryFile("w", prefix="operator-view-fly-", suffix=".log", delete=False) as output:
-            process = subprocess.Popen(command, stdin=stdin, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+            # bufsize=0：不然程式先結束時，留在緩衝裡的按鍵狀態寫不出去，會冒出 BrokenPipeError
+            process = subprocess.Popen(command, stdin=stdin, stdout=output, stderr=subprocess.STDOUT, bufsize=0,
+                                       start_new_session=True)
         return process, output.name
 
     @staticmethod

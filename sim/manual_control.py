@@ -1,4 +1,4 @@
-"""手動操控的計算：按鍵狀態 → PX4 的位置、速度設定點。只有計算，給 manual.py 和 operator_view.py 用（M7 02）。
+"""手動操控的計算：按鍵狀態 → PX4 的位置、速度、加速度設定點。只有計算，給 manual.py 和 operator_view.py 用（M7 02）。
 
 座標是 PX4 的 NED，機頭方向從北往東（順時針）為正。
 """
@@ -8,7 +8,7 @@ from typing import NamedTuple
 SPEED_MPS = 1.0
 CLIMB_MPS = 0.5
 TURN_RADPS = math.radians(30)
-ACCELERATION_MPS2 = 1.0
+ACCELERATION_MPS2 = 0.7  # 再大的話 PX4 放開後會衝過頭（1.0 時實測 0.6 m）
 MIN_CAMERA_M = 3.0      # 相機離起飛點的地面最低多少
 CAMERA_UP_M = 0.09      # 在地上時相機離地，跟 fly.py 一樣
 FLOOR_DOWN_M = -(MIN_CAMERA_M - CAMERA_UP_M)
@@ -56,6 +56,7 @@ class ManualControl:
     def __init__(self, position, yaw_rad):
         self.target = tuple(position)
         self.velocity = (0.0, 0.0, 0.0)
+        self.acceleration = (0.0, 0.0, 0.0)
         self.yaw_rad = yaw_rad
 
     def step(self, stick, dt_s, position):
@@ -72,13 +73,15 @@ class ManualControl:
         # 差一點點就直接到，放開後速度才會剛好是 0
         velocity = wanted if scale == 1.0 else tuple(v + scale * c for v, c in zip(self.velocity, change))
 
+        acceleration = tuple((v - old) / dt_s for v, old in zip(velocity, self.velocity))
         target = [t + v * dt_s for t, v in zip(self.target, velocity)]
         ahead_m = math.dist(target, position)
         if ahead_m > LEASH_M and ahead_m > math.dist(self.target, position):
-            self.velocity = (0.0, 0.0, 0.0)
+            self.velocity = self.acceleration = (0.0, 0.0, 0.0)
             return
         if target[2] > FLOOR_DOWN_M and velocity[2] > 0:
             # 接手時已經比下限低的話維持原高度，不會突然往上跳
             target[2] = max(FLOOR_DOWN_M, self.target[2])
             velocity = (velocity[0], velocity[1], 0.0)
-        self.target, self.velocity = tuple(target), tuple(velocity)
+            acceleration = (acceleration[0], acceleration[1], 0.0)
+        self.target, self.velocity, self.acceleration = tuple(target), velocity, acceleration
