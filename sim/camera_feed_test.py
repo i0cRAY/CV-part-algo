@@ -4,7 +4,7 @@ import io
 import struct
 import unittest
 
-from camera_feed import PoseHistory, ground_point, read_records, zone_corners
+from camera_feed import PictureQueue, PoseHistory, ground_point, read_records, zone_corners
 from truth import camera_pose
 
 LEVEL_EAST = (0, 0, 10, 0, 0, 10, 1, 0, 0, 0)  # 機身水平、朝東，相機在 10 m
@@ -49,6 +49,38 @@ class History(unittest.TestCase):
             self.history.add((t, *LEVEL_EAST))
         self.assertIsNone(self.history.at(110))
         self.assertIsNotNone(self.history.at(150))
+
+
+class Pictures(unittest.TestCase):
+    """影像常比同一刻的姿態早到幾毫秒，要等姿態到了才能畫框"""
+
+    def setUp(self):
+        self.history, self.pictures = PoseHistory(), PictureQueue()
+        self.history.add((100, *LEVEL_EAST))
+
+    def test_picture_waits_for_the_pose_after_it(self):
+        self.pictures.add((104, 1, 1, b"abc"))
+        self.assertIsNone(self.pictures.newest_ready(self.history))
+        self.history.add((116, *LEVEL_EAST))
+        self.assertEqual(self.pictures.newest_ready(self.history)[0], 104)
+        self.assertIsNotNone(self.history.at(104))
+        self.assertIsNone(self.pictures.newest_ready(self.history))  # 每張只給一次
+
+    def test_skips_to_the_newest(self):
+        for t in (104, 108, 130):
+            self.pictures.add((t, 1, 1, b"abc"))
+        self.history.add((116, *LEVEL_EAST))
+        self.assertEqual(self.pictures.newest_ready(self.history)[0], 108)
+        self.history.add((133, *LEVEL_EAST))
+        self.assertEqual(self.pictures.newest_ready(self.history)[0], 130)
+
+    def test_old_pictures_after_a_restart_are_dropped(self):
+        self.pictures.add((104, 1, 1, b"abc"))
+        self.pictures.add((5, 1, 1, b"abc"))  # 模擬重開，時間從頭
+        self.history.add((8, *LEVEL_EAST))
+        self.assertEqual(self.pictures.newest_ready(self.history)[0], 5)
+        self.history.add((200, *LEVEL_EAST))
+        self.assertIsNone(self.pictures.newest_ready(self.history))
 
 
 class ReadRecords(unittest.TestCase):

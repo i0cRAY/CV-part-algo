@@ -14,6 +14,7 @@ POSE, IMAGE = b"P", b"I"
 POSE_FORMAT = struct.Struct("<11d")
 IMAGE_FORMAT = struct.Struct("<QII")
 HISTORY_MS = 10_000  # 姿態留多久，要比等開發板回答的時間長
+MAX_WAITING_PICTURES = 5
 
 
 def read_exactly(stream, size):
@@ -65,6 +66,26 @@ class PoseHistory:
         """那一刻的 truth.camera_pose；前後沒有姿態時回 None"""
         row = lerp(self.rows, self.times, sim_ms)
         return None if row is None else camera_pose(row)
+
+
+class PictureQueue:
+    """還沒有姿態的影像。影像常比同一刻的姿態早到幾毫秒，馬上畫的話算不出框在哪，框會一直閃"""
+
+    def __init__(self):
+        self.waiting = deque(maxlen=MAX_WAITING_PICTURES)
+
+    def add(self, picture):
+        """picture 是 read_records 的影像。sim time 倒退（模擬重開）時丟掉舊的"""
+        if self.waiting and picture[0] < self.waiting[-1][0]:
+            self.waiting.clear()
+        self.waiting.append(picture)
+
+    def newest_ready(self, history):
+        """後一筆姿態已經到了的影像裡最新的一張，沒有就回 None。更舊的丟掉"""
+        ready = None
+        while self.waiting and history.times and self.waiting[0][0] < history.times[-1]:
+            ready = self.waiting.popleft()
+        return ready
 
 
 def ground_point(pose, u, v, depth_m, width, height):

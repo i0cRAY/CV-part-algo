@@ -23,7 +23,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
-from camera_feed import PoseHistory, ground_point, read_records, zone_corners  # noqa: E402
+from camera_feed import PictureQueue, PoseHistory, ground_point, read_records, zone_corners  # noqa: E402
 from operator_state import OperatorState, fly_arguments  # noqa: E402
 from truth import project  # noqa: E402
 
@@ -60,6 +60,7 @@ class OperatorView(Gtk.Window):
         self.set_default_size(*WINDOW_SIZE)
         self.state = OperatorState()
         self.history = PoseHistory()
+        self.pictures = PictureQueue()
         self.image = None           # (sim_ms, 寬, 高, RGB)
         self.image_at_s = None      # 收到的本機時間
         self.suggested = None       # (地面的世界座標, 推薦當時的機頭方向)
@@ -126,7 +127,7 @@ class OperatorView(Gtk.Window):
             self.camera = subprocess.Popen(["docker", "exec", "-i", CONTAINER, "python3", ROOT / "sim/camera_stream.py"],
                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             for kind, values in read_records(self.camera.stdout):
-                GLib.idle_add(self.on_pose if kind == "P" else self.on_image, values)
+                GLib.idle_add(self.on_pose if kind == "P" else self.pictures.add, values)
             self.camera.kill()
             self.camera.wait()
             time.sleep(RECONNECT_S)
@@ -149,10 +150,10 @@ class OperatorView(Gtk.Window):
     def on_pose(self, row):
         if self.history.add(row):
             self.state.reset()
-
-    def on_image(self, image):
-        self.image, self.image_at_s = image, time.monotonic()
-        self.canvas.queue_draw()
+        image = self.pictures.newest_ready(self.history)
+        if image is not None:
+            self.image, self.image_at_s = image, time.monotonic()
+            self.canvas.queue_draw()
 
     def suggested_place(self, point):
         """推薦的像素用那一幀的真實姿態換成地面座標；沒有那一刻的姿態時回 None，只顯示文字"""
