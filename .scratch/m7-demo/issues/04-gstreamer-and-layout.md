@@ -1,6 +1,7 @@
 # 04: 備案視窗試用 GStreamer，重排介面
 
 Status: ready-for-agent
+Closed: 2026-12-31
 Category: enhancement
 
 **為什麼：** 使用者想試用 GStreamer 傳畫面。另外視窗跟影像的比例不同時，上下（或左右）會有大片黑色。
@@ -39,3 +40,7 @@ Category: enhancement
 - 沒有重建 image 時，畫面中央會說要重建（從 `camera_stream.py` 的輸出確認，沒有看視窗）
 - 順手修掉 01 延後的「相機程式的錯誤訊息沒有顯示」
 - 沒有實測：跑超過 13 小時的 RTP 時間繞回（只有單元測試）、掉封包、跨電腦
+
+### 2026-12-31：關閉
+
+Merged in https://github.com/i0cRAY/CV-part-algo/pull/37.
